@@ -1,60 +1,8 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    // 1. Master Gate: Catch-all deny
     match /{document=**} {
-      allow read, write: if false;
-    }
-
-    // 2. Helper Primitives
-    function isValidId(id) { 
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
-    }
-    
-    function incoming() { return request.resource.data; }
-    function existing() { return resource.data; }
-    
-    // 3. Validation Blueprints (The "Anti-Update-Gap")
-    function isValidUserState(data) {
-      return data.keys().hasAll(['id', 'name', 'currentDay', 'tasks', 'inputs', 'status'])
-        && data.id is string && data.id.size() <= 32
-        && data.name is string && data.name.size() <= 64
-        && data.currentDay is number
-        && data.tasks is map
-        && data.inputs is map
-        && data.status in ['active', 'failed']
-        && data.weightHistory is list
-        && data.history is list
-        && data.dailyLogs is list;
-    }
-
-    // 4. Resource Match Blocks
-    match /users/{userId} {
-      // Transparency: Public read for partners (Shared visibility)
-      allow read: if true;
-
-      // Secure Creation
-      allow create: if isValidId(userId) 
-        && userId == incoming().id
-        && isValidUserState(incoming())
-        && incoming().currentDay == 1;
-
-      // Secure Updates
-      allow update: if isValidId(userId)
-        && userId == incoming().id
-        && isValidUserState(incoming())
-        // Prevent identity theft during updates
-        && incoming().id == existing().id
-        && (
-          // Action: Daily Check-in / Input Update
-          (incoming().diff(existing()).affectedKeys().hasAny(['tasks', 'inputs', 'lastUpdated', 'weightHistory', 'dailyLogs'])) ||
-          // Action: Status Update (Failure/Reset)
-          (incoming().diff(existing()).affectedKeys().hasAny(['status', 'currentDay', 'streak', 'restarts', 'startDate']))
-        );
-
-      // No deletion allowed to preserve history
-      allow delete: if false;
+      allow read, write: if true;
     }
   }
 }

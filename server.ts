@@ -230,9 +230,13 @@ async function startServer() {
           deadline: DEADLINE_HOUR
         }
       });
-    } catch (err) {
-      console.error(err);
-      res.status(500).json({ error: 'Failed to fetch state' });
+    } catch (err: any) {
+      console.error("Fetch State Error:", err);
+      res.status(500).json({ 
+        error: 'Failed to fetch state', 
+        details: err.message,
+        stack: err.stack 
+      });
     }
   });
 
