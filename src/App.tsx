@@ -31,6 +31,7 @@ export default function App() {
   const [currentScreen, setCurrentScreen] = useState<Screen>('dashboard');
   const [appState, setAppState] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' } | null>(null);
   const [notificationSettings, setNotificationSettings] = useState({
     enabled: true,
@@ -41,11 +42,16 @@ export default function App() {
   const fetchData = async () => {
     try {
       const res = await fetch('/api/state');
+      if (!res.ok) throw new Error(`Server Error: ${res.status}`);
       const data = await res.json();
+      if (data.error) throw new Error(data.error);
       setAppState(data);
+      setError(null);
       setLoading(false);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error fetching state:', err);
+      setError(err.message || "Connection Failed");
+      setLoading(false);
     }
   };
 
@@ -90,7 +96,7 @@ export default function App() {
     }
   }, []);
 
-  if (loading || !appState) {
+  if (loading) {
     return (
       <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
@@ -100,6 +106,30 @@ export default function App() {
       </div>
     );
   }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-8">
+        <div className="max-w-md w-full bg-[var(--surface)] border border-[var(--line)] p-12 rounded-2xl shadow-xl text-center space-y-6">
+          <div className="w-16 h-16 bg-red-50 text-[var(--fail)] rounded-full flex items-center justify-center mx-auto border border-red-100">
+            <AlertCircle size={32} />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-xl font-black uppercase tracking-tight">System Link Failed</h2>
+            <p className="text-[var(--ink-muted)] text-sm font-medium">{error}</p>
+          </div>
+          <button 
+            onClick={() => window.location.reload()}
+            className="w-full btn-primary-minimal py-3 flex items-center justify-center gap-2"
+          >
+            Reconnect Protocol
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!appState) return null;
 
   const renderScreen = () => {
     switch (currentScreen) {
