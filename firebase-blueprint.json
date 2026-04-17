@@ -1,0 +1,42 @@
+{
+  "entities": {
+    "UserState": {
+      "title": "UserState",
+      "description": "Persistence state for a challenge participant",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "startDate": { "type": "string", "format": "date-time" },
+        "currentDay": { "type": "number" },
+        "streak": { "type": "number" },
+        "restarts": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "failed"] },
+        "lastUpdated": { "type": "string", "format": "date-time" },
+        "lastProcessedDate": { "type": "string" },
+        "tasks": { "type": "object" },
+        "inputs": { "type": "object" },
+        "weightHistory": { 
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "day": { "type": "number" },
+              "weight": { "type": "number" },
+              "date": { "type": "string" }
+            }
+          }
+        },
+        "history": { "type": "array" },
+        "dailyLogs": { "type": "array" }
+      },
+      "required": ["id", "name", "currentDay", "tasks", "inputs"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserState",
+      "description": "Challenge data for a specific user"
+    }
+  }
+}

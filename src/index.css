@@ -1,0 +1,42 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+}
+
+:root {
+  --bg: #F9FAFB;
+  --surface: #FFFFFF;
+  --ink: #111827;
+  --ink-muted: #6B7280;
+  --line: #E5E7EB;
+  --accent: #2563EB;
+  --success: #10B981;
+  --fail: #EF4444;
+}
+
+@layer base {
+  body {
+    @apply bg-[var(--bg)] text-[var(--ink)] font-sans antialiased;
+  }
+}
+
+@layer components {
+  .btn-minimal {
+    @apply px-3 py-1.5 rounded border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] font-semibold text-xs transition-colors hover:bg-gray-50;
+  }
+  
+  .btn-primary-minimal {
+    @apply px-3 py-1.5 rounded bg-[var(--ink)] text-white font-semibold text-xs transition-opacity hover:opacity-90;
+  }
+
+  .card-minimal {
+    @apply bg-[var(--surface)] border border-[var(--line)] rounded-lg overflow-hidden transition-shadow hover:shadow-sm;
+  }
+
+  .badge-minimal {
+    @apply bg-[var(--ink)] text-white text-[10px] px-1.5 py-0.5 rounded font-mono uppercase tracking-wider;
+  }
+}
