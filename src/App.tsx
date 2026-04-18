@@ -393,11 +393,7 @@ function RuleItem({ num, text }: { num: string, text: string }) {
 
 function UserDetail({ user, serverTime, fetchData, setToast }: { user: any, serverTime: any, fetchData: () => void, setToast: (t: any) => void }) {
   const updateTask = async (key: string, val: boolean) => {
-    // Optimistic UI update
-    const originalValue = user.tasks[key];
-    user.tasks[key] = val;
-    fetchData(); // Trigger immediate local refresh
-
+    // We avoid mutating the prop directly to prevent state inconsistencies
     try {
       const res = await fetch('/api/update-task', {
         method: 'POST',
@@ -407,10 +403,9 @@ function UserDetail({ user, serverTime, fetchData, setToast }: { user: any, serv
       if (!res.ok) throw new Error();
       fetchData();
     } catch (e) {
-      user.tasks[key] = originalValue;
-      fetchData();
       setToast({ message: "Network error. Reverting change.", type: 'error' });
       setTimeout(() => setToast(null), 3000);
+      fetchData();
     }
   };
 
@@ -477,7 +472,7 @@ function UserDetail({ user, serverTime, fetchData, setToast }: { user: any, serv
           <div className="space-y-6">
             <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-[var(--ink-muted)]">Checklist Protocol</h2>
             <div className="flex flex-col gap-2">
-              {Object.keys(user.tasks).map(taskKey => (
+              {Object.keys(user.tasks).sort().map(taskKey => (
                 <React.Fragment key={taskKey}>
                   <CheckItem 
                     label={taskKey.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())} 
