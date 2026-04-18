@@ -84,11 +84,11 @@ export default function App() {
         setNotificationSettings(s => ({ ...s, reminderSent: true }));
       }
       // Reset flags next day
-      if (h < 20) {
+      if (h < 20 && (notificationSettings.warningSent || notificationSettings.reminderSent)) {
         setNotificationSettings(s => ({ ...s, warningSent: false, reminderSent: false }));
       }
     }
-  }, [appState, notificationSettings]);
+  }, [appState?.serverTime?.time, notificationSettings.enabled, notificationSettings.warningSent, notificationSettings.reminderSent]);
 
   useEffect(() => {
     if ("Notification" in window && Notification.permission === "default") {
@@ -245,6 +245,14 @@ function MobileNavIcon({ icon, active, onClick }: { icon: React.ReactNode, activ
 }
 
 function Dashboard({ appState, setCurrentScreen }: { appState: any, setCurrentScreen: (s: Screen) => void }) {
+  if (!appState || !appState.data || !appState.data.darshan || !appState.data.deepika) {
+    return (
+      <div className="min-h-[400px] flex items-center justify-center border border-dashed border-[var(--line)] rounded-xl">
+        <p className="text-[var(--ink-muted)] text-sm uppercase tracking-widest font-bold">Synchronizing Protocol Data...</p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-12">
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-6">
