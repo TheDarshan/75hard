@@ -393,21 +393,38 @@ function RuleItem({ num, text }: { num: string, text: string }) {
 
 function UserDetail({ user, serverTime, fetchData, setToast }: { user: any, serverTime: any, fetchData: () => void, setToast: (t: any) => void }) {
   const updateTask = async (key: string, val: boolean) => {
-    await fetch('/api/update-task', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: user.id, taskKey: key, value: val })
-    });
-    fetchData();
+    // Optimistic UI update
+    const originalValue = user.tasks[key];
+    user.tasks[key] = val;
+    fetchData(); // Trigger immediate local refresh
+
+    try {
+      const res = await fetch('/api/update-task', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, taskKey: key, value: val })
+      });
+      if (!res.ok) throw new Error();
+      fetchData();
+    } catch (e) {
+      user.tasks[key] = originalValue;
+      fetchData();
+      setToast({ message: "Network error. Reverting change.", type: 'error' });
+      setTimeout(() => setToast(null), 3000);
+    }
   };
 
   const updateInput = async (key: string, val: any) => {
-    await fetch('/api/update-input', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: user.id, inputKey: key, value: val })
-    });
-    fetchData();
+    try {
+      await fetch('/api/update-input', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, inputKey: key, value: val })
+      });
+      fetchData();
+    } catch (err: any) {
+      console.error(err);
+    }
   };
 
   const completeDay = async () => {
@@ -577,6 +594,21 @@ function CheckItem({ label, checked, onChange, disabled, value }: { label: strin
 }
 
 function InputBlock({ icon, label, val, onChange, type = "text" }: { icon: any, label: string, val: any, onChange: (v: any) => void, type?: string }) {
+  const [localValue, setLocalValue] = useState(val);
+
+  useEffect(() => {
+    setLocalValue(val);
+  }, [val]);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      if (localValue !== val) {
+        onChange(localValue);
+      }
+    }, 600);
+    return () => clearTimeout(handler);
+  }, [localValue]);
+
   return (
     <div className="p-4 bg-[var(--surface)] border border-[var(--line)] rounded-xl shadow-sm space-y-3">
       <div className="flex items-center gap-2 text-[10px] uppercase font-bold text-[var(--ink-muted)] tracking-widest">
@@ -585,8 +617,8 @@ function InputBlock({ icon, label, val, onChange, type = "text" }: { icon: any, 
       </div>
       <input 
         type={type}
-        value={val || ''}
-        onChange={(e) => onChange(e.target.value)}
+        value={localValue || ''}
+        onChange={(e) => setLocalValue(e.target.value)}
         className="w-full bg-gray-50 border-0 border-b border-[var(--line)] focus:border-[var(--accent)] focus:ring-0 text-[var(--ink)] font-mono font-bold text-lg p-2 transition-all rounded-t"
       />
     </div>
@@ -594,12 +626,27 @@ function InputBlock({ icon, label, val, onChange, type = "text" }: { icon: any, 
 }
 
 function TextareaBlock({ label, val, onChange }: { label: string, val: any, onChange: (v: any) => void }) {
+  const [localValue, setLocalValue] = useState(val);
+
+  useEffect(() => {
+    setLocalValue(val);
+  }, [val]);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      if (localValue !== val) {
+        onChange(localValue);
+      }
+    }, 1000);
+    return () => clearTimeout(handler);
+  }, [localValue]);
+
   return (
     <div className="p-4 bg-[var(--surface)] border border-[var(--line)] rounded-xl shadow-sm space-y-3">
       <label className="text-[10px] uppercase font-bold text-[var(--ink-muted)] tracking-widest">{label}</label>
       <textarea 
-        value={val || ''}
-        onChange={(e) => onChange(e.target.value)}
+        value={localValue || ''}
+        onChange={(e) => setLocalValue(e.target.value)}
         rows={3}
         className="w-full bg-gray-50 border border-[var(--line)] focus:border-[var(--accent)] focus:ring-0 text-[var(--ink)] p-3 rounded text-sm transition-all resize-none"
         placeholder={`Log details...`}
