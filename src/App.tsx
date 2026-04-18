@@ -33,11 +33,25 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' } | null>(null);
-  const [notificationSettings, setNotificationSettings] = useState({
-    enabled: true,
-    reminderSent: false,
-    warningSent: false
+  const [notificationSettings, setNotificationSettings] = useState(() => {
+    const saved = localStorage.getItem('75hard_notifications');
+    return saved ? JSON.parse(saved) : {
+      enabled: true,
+      reminderSentDate: null,
+      warningSentDate: null
+    };
   });
+
+  useEffect(() => {
+    localStorage.setItem('75hard_notifications', JSON.stringify(notificationSettings));
+  }, [notificationSettings]);
+
+  const sendBrowserNotification = (title: string, body: string) => {
+    if (!("Notification" in window)) return;
+    if (Notification.permission === "granted") {
+      new Notification(title, { body, icon: "/favicon.ico" });
+    }
+  };
 
   const fetchData = async () => {
     try {
@@ -62,33 +76,23 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!appState) return;
+    if (!appState || !notificationSettings.enabled) return;
 
-    // Browser Notification Logic
-    const { time, deadline } = appState.serverTime;
+    const { time, date } = appState.serverTime;
     const [h, m] = time.split(':').map(Number);
 
-    if (notificationSettings.enabled) {
-      // 8:45 PM Warning
-      if (h === 20 && m >= 45 && !notificationSettings.warningSent) {
-        new Notification("75 Hard Check-In Reminder", {
-          body: "15 minutes left! Fill your tasks now to avoid restart.",
-        });
-        setNotificationSettings(s => ({ ...s, warningSent: true }));
-      }
-      // 9:00 PM Deadline
-      if (h === 21 && m === 0 && !notificationSettings.reminderSent) {
-        new Notification("75 Hard Deadline", {
-          body: "Challenge status updated. Check your progress.",
-        });
-        setNotificationSettings(s => ({ ...s, reminderSent: true }));
-      }
-      // Reset flags next day
-      if (h < 20 && (notificationSettings.warningSent || notificationSettings.reminderSent)) {
-        setNotificationSettings(s => ({ ...s, warningSent: false, reminderSent: false }));
-      }
+    // 8:45 PM Warning
+    if (h === 20 && m >= 45 && notificationSettings.warningSentDate !== date) {
+      sendBrowserNotification("75 Hard Check-In Reminder", "15 minutes left! Fill your tasks now to avoid restart.");
+      setNotificationSettings(s => ({ ...s, warningSentDate: date }));
     }
-  }, [appState?.serverTime?.time, notificationSettings.enabled, notificationSettings.warningSent, notificationSettings.reminderSent]);
+    
+    // 9:00 PM Deadline
+    if (h === 21 && m === 0 && notificationSettings.reminderSentDate !== date) {
+      sendBrowserNotification("75 Hard Deadline", "Challenge status updated. Check your progress.");
+      setNotificationSettings(s => ({ ...s, reminderSentDate: date }));
+    }
+  }, [appState?.serverTime?.time, notificationSettings.enabled]);
 
   useEffect(() => {
     if ("Notification" in window && Notification.permission === "default") {
@@ -143,6 +147,8 @@ export default function App() {
     }
   };
 
+  const anyTasksPending = appState ? (!Object.values(appState.data.darshan.tasks).every(t => t) || !Object.values(appState.data.deepika.tasks).every(t => t)) : false;
+
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] antialiased font-sans">
       {/* Toast Notification */}
@@ -187,9 +193,14 @@ export default function App() {
               Today: <span className="font-mono text-[var(--ink)] font-semibold">{appState.serverTime.date}</span>
             </div>
           </div>
-          <button className="p-2 hover:bg-gray-100 rounded-lg transition-colors text-[var(--ink-muted)] relative">
+          <button 
+            onClick={() => setCurrentScreen('dashboard')}
+            className="p-2 hover:bg-gray-100 rounded-lg transition-colors text-[var(--ink-muted)] relative"
+          >
             <Bell size={18} />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[var(--fail)] rounded-full border-2 border-[var(--surface)]"></span>
+            {anyTasksPending && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[var(--fail)] rounded-full border-2 border-[var(--surface)]"></span>
+            )}
           </button>
           <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center border border-[var(--line)]">
             <User size={16} className="text-[var(--ink-muted)]" />
@@ -790,13 +801,45 @@ function Settings({ appState, fetchData, notificationSettings, setNotificationSe
                </span>
              </div>
              
-             <div className="pt-6 border-t border-[var(--line)]">
+             <div className="pt-6 border-t border-[var(--line)] space-y-6">
                 <ToggleRow 
                   label="Deadline Warnings" 
                   desc="Show alerts at 8:45 PM for incomplete protocol tasks."
                   active={notificationSettings.enabled} 
-                  onChange={() => setNotificationSettings((s: any) => ({ ...s, enabled: !s.enabled }))} 
+                  onChange={() => {
+                    if (Notification.permission !== 'granted') {
+                      Notification.requestPermission();
+                    }
+                    setNotificationSettings((s: any) => ({ ...s, enabled: !s.enabled }));
+                  }} 
                 />
+
+                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-[var(--line)]">
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-widest">Test Notifications</p>
+                    <p className="text-[var(--ink-muted)] text-[8px] font-medium">Verify that alerts are working correctly.</p>
+                  </div>
+                  <button 
+                    onClick={() => {
+                      if (!("Notification" in window)) {
+                        alert("Not supported.");
+                        return;
+                      }
+                      if (Notification.permission === 'granted') {
+                        new Notification("Protocol Sync Successful", { body: "Daily discipline notifications are active." });
+                      } else {
+                        Notification.requestPermission();
+                      }
+                    }}
+                    className="px-4 py-2 bg-white border border-[var(--line)] rounded-lg text-[8px] font-bold uppercase tracking-widest hover:bg-gray-50 transition-colors"
+                  >
+                    Send Test
+                  </button>
+                </div>
+
+                <div className="text-[8px] text-[var(--ink-muted)] font-medium leading-relaxed">
+                  Note: Notifications require browser permission. If you don't see them, check your site settings. Current permission: <span className="uppercase font-bold text-[var(--ink)]">{typeof window !== 'undefined' ? (window as any).Notification?.permission : '---'}</span>
+                </div>
              </div>
           </div>
 

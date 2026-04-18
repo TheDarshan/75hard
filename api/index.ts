@@ -135,4 +135,39 @@ app.post('/api/complete-day', async (req, res) => {
   } catch (err: any) { res.status(500).json({ e: err.message }); }
 });
 
+app.post('/api/log-weight', async (req, res) => {
+  const { userId, weight } = req.body;
+  try {
+    const db = getDb();
+    const uDoc = await getDoc(doc(db, 'users', userId));
+    const u: any = uDoc.data();
+    if (u) {
+      await updateDoc(doc(db, 'users', userId), {
+        weightHistory: [...(u.weightHistory || []), { date: getISTDate(), weight, day: u.currentDay }],
+        lastUpdated: new Date().toISOString()
+      });
+      res.json({ s: true });
+    } else res.status(404).json({ e: 'U' });
+  } catch (err: any) { res.status(500).json({ e: err.message }); }
+});
+
+app.post('/api/reset-all', async (req, res) => {
+  try {
+    const db = getDb();
+    for (const id of ['darshan', 'deepika']) { await setDoc(doc(db, 'users', id), initialData[id]); }
+    res.json({ s: true });
+  } catch (err: any) { res.status(500).json({ e: err.message }); }
+});
+
+app.post('/api/restart-user', async (req, res) => {
+  const { userId } = req.body;
+  try {
+    const db = getDb();
+    if (initialData[userId]) {
+      await setDoc(doc(db, 'users', userId), { ...initialData[userId], startDate: new Date().toISOString() });
+      res.json({ s: true });
+    } else res.status(404).json({ e: 'U' });
+  } catch (err: any) { res.status(500).json({ e: err.message }); }
+});
+
 export default app;
