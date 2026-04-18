@@ -46,11 +46,23 @@ export default function App() {
     localStorage.setItem('75hard_notifications', JSON.stringify(notificationSettings));
   }, [notificationSettings]);
 
-  const sendBrowserNotification = (title: string, body: string) => {
-    if (!("Notification" in window)) return;
-    if (Notification.permission === "granted") {
-      new Notification(title, { body, icon: "/favicon.ico" });
+  const sendNotification = (title: string, body: string) => {
+    // 1. Try Browser Notification
+    let browserSent = false;
+    if (("Notification" in window) && Notification.permission === "granted") {
+      try {
+        new Notification(title, { body, icon: "/favicon.ico" });
+        browserSent = true;
+      } catch (e) {
+        console.warn("Browser notification failed:", e);
+      }
     }
+
+    // 2. Always show in-app notification as fallback/supplement
+    setToast({ message: `${title}: ${body}`, type: 'success' });
+    setTimeout(() => setToast(null), 8000);
+    
+    return browserSent;
   };
 
   const fetchData = async () => {
@@ -83,13 +95,13 @@ export default function App() {
 
     // 8:45 PM Warning
     if (h === 20 && m >= 45 && notificationSettings.warningSentDate !== date) {
-      sendBrowserNotification("75 Hard Check-In Reminder", "15 minutes left! Fill your tasks now to avoid restart.");
+      sendNotification("75 Hard Check-In Reminder", "15 minutes left! Fill your tasks now to avoid restart.");
       setNotificationSettings(s => ({ ...s, warningSentDate: date }));
     }
     
     // 9:00 PM Deadline
     if (h === 21 && m === 0 && notificationSettings.reminderSentDate !== date) {
-      sendBrowserNotification("75 Hard Deadline", "Challenge status updated. Check your progress.");
+      sendNotification("75 Hard Deadline", "Challenge status updated. Check your progress.");
       setNotificationSettings(s => ({ ...s, reminderSentDate: date }));
     }
   }, [appState?.serverTime?.time, notificationSettings.enabled]);
@@ -814,27 +826,34 @@ function Settings({ appState, fetchData, notificationSettings, setNotificationSe
                   }} 
                 />
 
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-[var(--line)]">
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-bold uppercase tracking-widest">Test Notifications</p>
-                    <p className="text-[var(--ink-muted)] text-[8px] font-medium">Verify that alerts are working correctly.</p>
+                <div className="flex flex-col gap-4 p-4 bg-gray-50 rounded-xl border border-[var(--line)]">
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-bold uppercase tracking-widest">Test Notifications</p>
+                      <p className="text-[var(--ink-muted)] text-[8px] font-medium">Verify that alerts are working correctly.</p>
+                    </div>
+                    <button 
+                      onClick={() => {
+                        sendNotification("Protocol Sync Successful", "Notification systems are operational.");
+                      }}
+                      className="px-4 py-2 bg-white border border-[var(--line)] rounded-lg text-[8px] font-bold uppercase tracking-widest hover:bg-gray-50 transition-colors"
+                    >
+                      Send Test
+                    </button>
                   </div>
-                  <button 
-                    onClick={() => {
-                      if (!("Notification" in window)) {
-                        alert("Not supported.");
-                        return;
-                      }
-                      if (Notification.permission === 'granted') {
-                        new Notification("Protocol Sync Successful", { body: "Daily discipline notifications are active." });
-                      } else {
-                        Notification.requestPermission();
-                      }
-                    }}
-                    className="px-4 py-2 bg-white border border-[var(--line)] rounded-lg text-[8px] font-bold uppercase tracking-widest hover:bg-gray-50 transition-colors"
-                  >
-                    Send Test
-                  </button>
+                  
+                  {(!("Notification" in window) || (window as any).Notification?.permission !== 'granted') && (
+                    <div className="pt-4 border-t border-[var(--line)] space-y-2">
+                       <p className="text-[9px] font-bold text-[var(--accent)] uppercase flex items-center gap-2">
+                         <AlertCircle size={12} />
+                         Browser Notification Restricted
+                       </p>
+                       <p className="text-[8px] text-[var(--ink-muted)] leading-relaxed">
+                         The preview environment or your browser settings may block external notifications. 
+                         For standard OS alerts, <strong>open the app in a new tab</strong> using the button in the top right.
+                       </p>
+                    </div>
+                  )}
                 </div>
 
                 <div className="text-[8px] text-[var(--ink-muted)] font-medium leading-relaxed">
