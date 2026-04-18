@@ -3,41 +3,57 @@ import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { formatInTimeZone } from 'date-fns-tz';
-import { getDb } from './src/firebase.js';
-import { doc, getDoc, setDoc, updateDoc, collection, getDocs } from 'firebase/firestore';
+import { initializeApp, getApp, getApps } from 'firebase/app';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs } from 'firebase/firestore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const TIMEZONE = 'Asia/Kolkata';
-const DEADLINE_HOUR = 21; // 9:00 PM IST
+const DEADLINE_HOUR = 21;
+const DB_ID = "ai-studio-00ca0420-ba06-433c-a8c8-c6707eccc778";
+
+const DEFAULT_CONFIG = {
+  projectId: "gen-lang-client-0447337807",
+  appId: "1:228025972299:web:9140551b2be9388fffffce",
+  apiKey: "AIzaSyDPLBMeyaMlIERVa_nJRK9yNFg6qlNZn7I",
+  authDomain: "gen-lang-client-0447337807.firebaseapp.com",
+  firestoreDatabaseId: DB_ID,
+  storageBucket: "gen-lang-client-0447337807.firebasestorage.app",
+  messagingSenderId: "228025972299"
+};
+
+function getFirebaseConfig() {
+  return {
+    apiKey: process.env.VITE_FIREBASE_API_KEY || DEFAULT_CONFIG.apiKey,
+    authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN || DEFAULT_CONFIG.authDomain,
+    projectId: process.env.VITE_FIREBASE_PROJECT_ID || DEFAULT_CONFIG.projectId,
+    storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || DEFAULT_CONFIG.storageBucket,
+    messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || DEFAULT_CONFIG.messagingSenderId,
+    appId: process.env.VITE_FIREBASE_APP_ID || DEFAULT_CONFIG.appId,
+    firestoreDatabaseId: process.env.VITE_FIREBASE_DATABASE_ID || DEFAULT_CONFIG.firestoreDatabaseId
+  };
+}
+
+let _db: any;
+function getDb() {
+  if (!_db) {
+    const config = getFirebaseConfig();
+    const app = getApps().length === 0 ? initializeApp(config) : getApp();
+    _db = getFirestore(app, config.firestoreDatabaseId);
+  }
+  return _db;
+}
 
 const expressApp = express();
 expressApp.use(express.json());
-
-interface UserState {
-  id: string;
-  name: string;
-  startDate: string | null;
-  currentDay: number;
-  streak: number;
-  restarts: number;
-  status: 'active' | 'failed';
-  lastUpdated: string | null;
-  lastProcessedDate: string | null;
-  tasks: Record<string, boolean>;
-  inputs: Record<string, any>;
-  weightHistory: any[];
-  history: any[];
-  dailyLogs: any[];
-}
 
 const defaultTasks = {
   darshan: { water: false, calories: false, eatClean: false, wakeUp: false, noIceCream: false, noOutsideFood: false, eatSameFood: false, addProtein: false, screenTime: false },
   deepika: { morningWalk: false, yoga: false, water: false, eatClean: false, noOutsideFood: false, read: false, meditation: false, sleepOnTime: false }
 };
 
-const initialData: Record<string, UserState> = {
+const initialData: any = {
   darshan: { id: 'darshan', name: 'Darshan Bansal', startDate: new Date().toISOString(), currentDay: 1, streak: 0, restarts: 0, status: 'active', lastUpdated: null, lastProcessedDate: null, tasks: { ...defaultTasks.darshan }, inputs: { water: 0, calories: 0, wakeTime: '', screenTime: 0, proteinNotes: '', foodNotes: '', gymNotes: '', dailyNotes: '', gymSessionsThisWeek: 0 }, weightHistory: [], history: [], dailyLogs: [] },
   deepika: { id: 'deepika', name: 'Deepika Bansal', startDate: new Date().toISOString(), currentDay: 1, streak: 0, restarts: 0, status: 'active', lastUpdated: null, lastProcessedDate: null, tasks: { ...defaultTasks.deepika }, inputs: { water: 0, walkDetails: '', workoutDetails: '', readingNotes: '', meditationNotes: '', sleepTime: '', foodNotes: '', dailyNotes: '' }, weightHistory: [], history: [], dailyLogs: [] }
 };
@@ -47,120 +63,84 @@ function getISTTime() { return formatInTimeZone(new Date(), TIMEZONE, 'HH:mm'); 
 
 async function getAppState() {
   const db = getDb();
-  const data: Record<string, UserState> = {};
-  
-  // Fetch existing users
+  const data: any = {};
   const querySnapshot = await getDocs(collection(db, 'users'));
-  querySnapshot.forEach((doc) => {
-    data[doc.id] = doc.data() as UserState;
-  });
-
-  // Aggressive bootstrapping: if EITHER core user is missing, create them
-  const coreUsers = ['darshan', 'deepika'];
-  for (const id of coreUsers) {
+  querySnapshot.forEach((doc) => { data[doc.id] = doc.data(); });
+  for (const id of ['darshan', 'deepika']) {
     if (!data[id]) {
-        console.log(`Bootstrapping missing user: ${id}`);
         await setDoc(doc(db, 'users', id), initialData[id]);
         data[id] = initialData[id];
     }
   }
-
   return data;
 }
 
-async function runHealthCheck(userId: string, appData: Record<string, any>) {
-  const user = appData[userId];
-  if (!user || user.status === 'failed') return false;
-  const currentISTDate = getISTDate();
-  const currentISTTime = getISTTime();
-  const [hour] = currentISTTime.split(':').map(Number);
-  if (user.lastProcessedDate === currentISTDate) return false;
-  if (hour >= DEADLINE_HOUR) {
-    const allCompleted = Object.values(user.tasks).every(t => t);
-    let gymFail = false;
-    if (userId === 'darshan' && ((user.currentDay - 1) % 7) + 1 === 7 && (user.inputs as any).gymSessionsThisWeek < 5) gymFail = true;
-    if (!allCompleted || gymFail) {
-      await failUser(userId, appData, !allCompleted ? 'Missed tasks' : 'Gym fail');
+async function runHealthCheck(uId: string, d: any) {
+  const u = d[uId];
+  if (!u || u.status === 'failed') return false;
+  const istDate = getISTDate();
+  const [h] = getISTTime().split(':').map(Number);
+  if (u.lastProcessedDate === istDate) return false;
+  if (h >= DEADLINE_HOUR) {
+    const all = Object.values(u.tasks).every(t => t);
+    let gF = false;
+    if (uId === 'darshan' && ((u.currentDay - 1) % 7) + 1 === 7 && u.inputs.gymSessionsThisWeek < 5) gF = true;
+    if (!all || gF) {
+      const db = getDb();
+      const up = { ...u, restarts: (u.restarts || 0) + 1, currentDay: 1, streak: 0, startDate: new Date().toISOString(), status: 'active', lastProcessedDate: istDate, tasks: { ...(uId === 'darshan' ? defaultTasks.darshan : defaultTasks.deepika) }, inputs: uId === 'darshan' ? { ...initialData.darshan.inputs } : { ...initialData.deepika.inputs }, history: [...(u.history || []), { date: istDate, day: u.currentDay, streak: u.streak, reason: !all ? 'Tasks' : 'Gym' }], dailyLogs: u.dailyLogs || [] };
+      await setDoc(doc(db, 'users', uId), up);
       return true;
     }
   }
   return false;
 }
 
-async function failUser(userId: string, appData: Record<string, any>, reason: string) {
-  const db = getDb();
-  const user = appData[userId];
-  const istDate = getISTDate();
-  const updatedUser = { 
-    ...user, restarts: (user.restarts || 0) + 1, currentDay: 1, streak: 0, startDate: new Date().toISOString(), status: 'active', lastProcessedDate: istDate,
-    tasks: { ...(userId === 'darshan' ? defaultTasks.darshan : defaultTasks.deepika) },
-    inputs: userId === 'darshan' ? { ...initialData.darshan.inputs } : { ...initialData.deepika.inputs },
-    history: [...(user.history || []), { date: istDate, day: user.currentDay, streak: user.streak, reason }],
-    dailyLogs: user.dailyLogs || [] 
-  };
-  await setDoc(doc(db, 'users', userId), updatedUser);
-}
-
-// Handlers
 expressApp.get('/api/state', async (req, res) => {
   try {
-    let data = await getAppState();
-    let changed = false;
-    for (const userId of Object.keys(data)) { if (await runHealthCheck(userId, data)) changed = true; }
-    if (changed) data = await getAppState();
-    res.json({ data, serverTime: { date: getISTDate(), time: getISTTime(), deadline: DEADLINE_HOUR } });
-  } catch (err: any) {
-    console.error(err);
-    res.status(500).json({ error: 'Failed', details: err.message });
-  }
+    let d = await getAppState();
+    let ch = false;
+    for (const uId of Object.keys(d)) { if (await runHealthCheck(uId, d)) ch = true; }
+    if (ch) d = await getAppState();
+    res.json({ data: d, serverTime: { date: getISTDate(), time: getISTTime(), deadline: DEADLINE_HOUR } });
+  } catch (err: any) { res.status(500).json({ error: 'F', details: err.message }); }
 });
 
 expressApp.post('/api/update-task', async (req, res) => {
   const { userId, taskKey, value } = req.body;
-  try {
-    await updateDoc(doc(getDb(), 'users', userId), { [`tasks.${taskKey}`]: value, lastUpdated: new Date().toISOString() });
-    res.json({ success: true });
-  } catch (err: any) { res.status(500).json({ error: err.message }); }
+  try { await updateDoc(doc(getDb(), 'users', userId), { [`tasks.${taskKey}`]: value, lastUpdated: new Date().toISOString() }); res.json({ s: true }); }
+  catch (err: any) { res.status(500).json({ e: err.message }); }
 });
 
 expressApp.post('/api/update-input', async (req, res) => {
   const { userId, inputKey, value } = req.body;
   try {
     const db = getDb();
-    const updates: any = { [`inputs.${inputKey}`]: value, lastUpdated: new Date().toISOString() };
+    const up: any = { [`inputs.${inputKey}`]: value, lastUpdated: new Date().toISOString() };
     if (userId === 'darshan') {
-      if (inputKey === 'water') updates['tasks.water'] = value >= 6;
-      else if (inputKey === 'calories') updates['tasks.calories'] = value >= 400;
-      else if (inputKey === 'wakeTime') { const [h, m] = value.split(':').map(Number); updates['tasks.wakeUp'] = h < 6 || (h === 6 && m === 0); }
-      else if (inputKey === 'screenTime') updates['tasks.screenTime'] = value <= 3;
+      if (inputKey === 'water') up['tasks.water'] = value >= 6;
+      else if (inputKey === 'calories') up['tasks.calories'] = value >= 400;
+      else if (inputKey === 'wakeTime') { const [h, m] = value.split(':').map(Number); up['tasks.wakeUp'] = h < 6 || (h === 6 && m === 0); }
+      else if (inputKey === 'screenTime') up['tasks.screenTime'] = value <= 3;
     }
-    await updateDoc(doc(db, 'users', userId), updates);
-    res.json({ success: true });
-  } catch (err: any) { res.status(500).json({ error: err.message }); }
+    await updateDoc(doc(db, 'users', userId), up); res.json({ s: true });
+  } catch (err: any) { res.status(500).json({ e: err.message }); }
 });
 
 expressApp.post('/api/complete-day', async (req, res) => {
   const { userId } = req.body;
   try {
     const db = getDb();
-    const userDoc = await getDoc(doc(db, 'users', userId));
-    const user = userDoc.data() as UserState;
-    if (user && Object.values(user.tasks).every(t => t)) {
-      const nextDay = user.currentDay + 1;
-      const newInputs = userId === 'darshan' ? { ...initialData.darshan.inputs, gymSessionsThisWeek: (nextDay - 1) % 7 === 0 ? 0 : (user.inputs as any).gymSessionsThisWeek } : { ...initialData.deepika.inputs };
-      await updateDoc(doc(db, 'users', userId), {
-        streak: user.streak + 1, currentDay: nextDay, lastProcessedDate: getISTDate(),
-        tasks: { ...(userId === 'darshan' ? defaultTasks.darshan : defaultTasks.deepika) },
-        inputs: newInputs,
-        dailyLogs: [...(user.dailyLogs || []), { date: getISTDate(), day: user.currentDay, tasks: user.tasks, inputs: user.inputs }],
-        lastUpdated: new Date().toISOString()
-      });
-      res.json({ success: true });
-    } else { res.status(400).json({ error: 'Not completed' }); }
-  } catch (err: any) { res.status(500).json({ error: err.message }); }
+    const uDoc = await getDoc(doc(db, 'users', userId));
+    const u: any = uDoc.data();
+    if (u && Object.values(u.tasks).every(t => t)) {
+      const nD = u.currentDay + 1;
+      const nI = userId === 'darshan' ? { ...initialData.darshan.inputs, gymSessionsThisWeek: (nD - 1) % 7 === 0 ? 0 : u.inputs.gymSessionsThisWeek } : { ...initialData.deepika.inputs };
+      await updateDoc(doc(db, 'users', userId), { streak: u.streak + 1, currentDay: nD, lastProcessedDate: getISTDate(), tasks: { ...(userId === 'darshan' ? defaultTasks.darshan : defaultTasks.deepika) }, inputs: nI, dailyLogs: [...(u.dailyLogs || []), { date: getISTDate(), day: u.currentDay, tasks: u.tasks, inputs: u.inputs }], lastUpdated: new Date().toISOString() });
+      res.json({ s: true });
+    } else { res.status(400).json({ e: 'NC' }); }
+  } catch (err: any) { res.status(500).json({ e: err.message }); }
 });
 
-// Vercel / Dev serving
 if (process.env.NODE_ENV !== 'production' && !process.env.VERCEL) {
   const setupVite = async () => {
     const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
