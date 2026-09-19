@@ -1,17 +1,32 @@
 {
   "entities": {
-    "UserState": {
-      "title": "UserState",
-      "description": "Persistence state for a challenge participant",
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User physical and baseline metric profile established upon account creation",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
+        "age": { "type": "number", "description": "Age in years" },
+        "height": { "type": "number", "description": "Height in cm" },
+        "weight": { "type": "number", "description": "Current weight in kg" },
+        "bodyFat": { "type": "number", "description": "Estimated body fat percentage" },
+        "gender": { "type": "string", "description": "Gender identity or category" },
+        "targetWaterLiters": { "type": "number", "description": "Daily water intake target in liters (default 4.0)" }
+      }
+    },
+    "UserState": {
+      "title": "UserState",
+      "description": "Private 75 Hard discipline and progress tracking state for a single authenticated user",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 128 },
+        "profile": { "$ref": "UserProfile" },
         "startDate": { "type": "string", "format": "date-time" },
         "currentDay": { "type": "number" },
         "streak": { "type": "number" },
         "restarts": { "type": "number" },
-        "status": { "type": "string", "enum": ["active", "failed"] },
+        "status": { "type": "string", "enum": ["active", "failed", "completed"] },
         "lastUpdated": { "type": "string", "format": "date-time" },
         "lastProcessedDate": { "type": "string" },
         "tasks": { "type": "object" },
@@ -30,13 +45,13 @@
         "history": { "type": "array" },
         "dailyLogs": { "type": "array" }
       },
-      "required": ["id", "name", "currentDay", "tasks", "inputs"]
+      "required": ["id", "name", "currentDay", "tasks", "inputs", "profile"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": "UserState",
-      "description": "Challenge data for a specific user"
+      "description": "Private discipline and profile data for an authenticated individual user"
     }
   }
 }

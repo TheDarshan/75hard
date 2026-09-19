@@ -1,24 +1,21 @@
 # 75 Hard Tracker Security Specification
 
 ## Data Invariants
-1. A UserState must always have an ID, Name, and mapped tasks/inputs.
-2. Users (Darshan and Deepika) can view each other's data to maintain accountability.
-3. Data must strictly follow the `UserState` schema to prevent "Resource Poisoning".
+1. **Zero-Trust Identity**: Each user document `/users/{userId}` belongs strictly and exclusively to the authenticated user where `request.auth.uid == userId`.
+2. **Strict Privacy & PII Protection**: Biometric metrics (age, height, weight, body fat %, notes, logs) are confidential. Cross-user reading or listing is strictly prohibited.
+3. **Immutable Identity**: The `id` property in the incoming UserState document must always match `request.auth.uid` and `{userId}` path parameter.
+4. **Data Integrity**: Input and task schemas are strictly validated with finite boundaries (e.g. valid age, height, weight, body fat values).
 
 ## The "Dirty Dozen" Payloads (Denial Tests)
-1. **Identity Spoofing**: Attempt to write a UserState where `id` doesn't match the path `userId`.
-2. **Resource Poisoning**: Injection of a 10MB string into the `dailyLogs` array.
-3. **Invalid Type**: Setting `currentDay` to a boolean.
-4. **Shadow Field**: Adding a `isAdmin: true` field not defined in the schema.
-5. **Missing Required**: Writing a document without the `tasks` map.
-6. **Path Variable Poisoning**: Using a path ID with special characters like `../root`.
-7. **Malformed List**: Setting `weightHistory` to a string instead of a list.
-8. **Enum Violation**: Setting `status` to `invalid_status`.
-9. **Unsigned Write**: Attempting to write without authentication (if restricted).
-10. **State Shortcut**: Attempting to set `currentDay` to 100 on creation.
-11. **Large Document**: Exceeding the 1MB Firestore document limit with junk keys.
-12. **Recursive Write**: Attempting to trigger infinite loops via triggers (not applicable here but tested via depth rules).
-
-## Test Runner
-The following tests will be verified against the rules.
-(Standard firestore.rules.test.ts structure would follow)
+1. **Unauthenticated Read**: Attempting to read `/users/{userId}` without signing in (Rejected: `request.auth != null`).
+2. **Cross-User Snooping**: User B attempting to read User A's `/users/{userA_id}` (Rejected: `request.auth.uid == userId`).
+3. **Cross-User Modification**: User B attempting to overwrite User A's `/users/{userA_id}` (Rejected: `request.auth.uid == userId`).
+4. **Identity Spoofing on Create**: Creating a document where `id` in payload differs from `request.auth.uid`.
+5. **Path Poisoning**: Passing a malicious path like `/users/..%2Fother`.
+6. **Resource Poisoning**: Injecting an unbounded 10MB payload into `dailyLogs` or notes.
+7. **Negative or Out-of-Bounds Metrics**: Setting age < 0 or > 150, or negative weight.
+8. **Invalid Status Transition**: Bypassing allowed status strings.
+9. **Malicious Admin Escalation**: Attempting to inject elevated roles or flags into user document.
+10. **Query Scraping (Unbounded List)**: Querying all `/users` without `where('id', '==', auth.uid)`.
+11. **Type Poisoning**: Sending boolean for `currentDay` or numbers for string notes.
+12. **Orphaned User Document**: Writing to a mismatched user path.

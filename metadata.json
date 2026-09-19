@@ -1,6 +1,7 @@
 {
   "name": "75 Hard Tracker",
-  "description": "A robust daily discipline tracker for 75 Hard, featuring IST synchronization, weight check-ins, and multi-user accountability.",
+  "description": "A private, zero-compromise 75 Hard discipline tracker for individuals worldwide with custom onboarding, biometric metrics, and daily protocol management.",
   "requestFramePermissions": ["notifications"],
-  "majorCapabilities": []
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
+

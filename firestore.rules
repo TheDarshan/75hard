@@ -1,8 +1,65 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Default Deny Catch-All
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128;
+    }
+
+    function isValidUserProfile(p) {
+      return p is map
+        && (p.age is number && p.age >= 10 && p.age <= 120)
+        && (p.height is number && p.height >= 40 && p.height <= 300)
+        && (p.weight is number && p.weight >= 20 && p.weight <= 500)
+        && (p.bodyFat is number && p.bodyFat >= 2 && p.bodyFat <= 70);
+    }
+
+    function isValidUserState(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 128
+        && data.currentDay is number && data.currentDay >= 1 && data.currentDay <= 100
+        && data.tasks is map
+        && data.inputs is map
+        && (!('weightHistory' in data) || data.weightHistory is list)
+        && (!('history' in data) || data.history is list)
+        && (!('dailyLogs' in data) || data.dailyLogs is list)
+        && isValidUserProfile(data.profile);
+    }
+
+    match /users/{userId} {
+      // Complete privacy: Only the individual user can read, list, or mutate their own document
+      allow get: if isOwner(userId);
+      allow list: if isSignedIn() && resource.data.id == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && incoming().id == request.auth.uid
+        && isValidUserState(incoming());
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && incoming().id == existing().id
+        && isValidUserState(incoming());
+      allow delete: if isOwner(userId);
     }
   }
 }
+
