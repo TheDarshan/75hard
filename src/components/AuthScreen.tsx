@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   createUserWithEmailAndPassword, 
   signInWithEmailAndPassword, 
   signInWithPopup, 
+  sendPasswordResetEmail,
   updateProfile 
 } from 'firebase/auth';
 import { auth, googleProvider } from '../firebase';
-import { Shield, Flame, CheckCircle2, ArrowRight, Lock, Mail, User as UserIcon, Activity } from 'lucide-react';
+import { Shield, Flame, CheckCircle2, ArrowRight, Lock, Mail, User as UserIcon, Activity, Eye, EyeOff, KeyRound, AlertTriangle } from 'lucide-react';
 import { UserProfile } from '../types';
 
 interface AuthScreenProps {
@@ -37,6 +38,72 @@ export default function AuthScreen({ onCompleteProfileNeeded, onStartLocalMode, 
     email: string;
     profile: UserProfile;
   } | null>(null);
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+
+  // Password Strength & Security Analysis
+  const passwordSecurity = useMemo(() => {
+    if (!password) {
+      return { score: 0, label: 'None', color: 'bg-gray-200', text: 'text-gray-400', hasMinLength: false, hasNumber: false, hasUpper: false, hasSymbol: false };
+    }
+    const hasMinLength = password.length >= 8;
+    const hasNumber = /\d/.test(password);
+    const hasUpper = /[A-Z]/.test(password);
+    const hasSymbol = /[^A-Za-z0-9]/.test(password);
+
+    let score = 0;
+    if (password.length >= 6) score += 1;
+    if (hasMinLength) score += 1;
+    if (hasNumber) score += 1;
+    if (hasUpper) score += 1;
+    if (hasSymbol) score += 1;
+
+    let label = 'Weak';
+    let color = 'bg-red-500';
+    let text = 'text-red-600';
+
+    if (score >= 4) {
+      label = 'Strong';
+      color = 'bg-emerald-500';
+      text = 'text-emerald-600';
+    } else if (score >= 3) {
+      label = 'Moderate';
+      color = 'bg-amber-500';
+      text = 'text-amber-600';
+    }
+
+    return { score, label, color, text, hasMinLength, hasNumber, hasUpper, hasSymbol };
+  }, [password]);
+
+  const handlePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetEmail = resetEmail.trim() || email.trim();
+    if (!targetEmail) {
+      setAuthError('Please enter your email to receive a password reset link.');
+      return;
+    }
+    setResetting(true);
+    setAuthError(null);
+    try {
+      await sendPasswordResetEmail(auth, targetEmail);
+      setResetSent(true);
+      setToast({ message: `Password reset email sent to ${targetEmail}`, type: 'success' });
+    } catch (err: any) {
+      console.error('Password reset error:', err);
+      let msg = err.message || 'Failed to send reset email.';
+      if (err.code === 'auth/user-not-found') {
+        msg = 'No account found with this email address.';
+      }
+      setAuthError(msg);
+      setToast({ message: msg, type: 'error' });
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const handleGoogleSignIn = async () => {
     setSubmitting(true);
@@ -346,23 +413,89 @@ export default function AuthScreen({ onCompleteProfileNeeded, onStartLocalMode, 
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[var(--ink)] mb-1.5">
-                    Password
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[var(--ink)]">
+                      Password
+                    </label>
+                    {mode === 'login' && (
+                      <button
+                        type="button"
+                        onClick={() => { setShowResetModal(true); setResetSent(false); setResetEmail(email); }}
+                        className="text-[11px] font-semibold text-gray-500 hover:text-[var(--ink)] underline transition-colors"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
                   <div className="relative rounded-md shadow-2xs">
                     <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
                       <Lock size={16} />
                     </div>
                     <input
                       id="auth-password-input"
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="block w-full pl-9 pr-3 py-2 text-sm border border-[var(--line)] rounded-lg focus:ring-1 focus:ring-[var(--ink)] focus:border-[var(--ink)] bg-white"
+                      className="block w-full pl-9 pr-10 py-2 text-sm border border-[var(--line)] rounded-lg focus:ring-1 focus:ring-[var(--ink)] focus:border-[var(--ink)] bg-white"
                     />
+                    <button
+                      type="button"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 transition-colors"
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
                   </div>
+
+                  {/* Password Security Meter for Sign-up */}
+                  {mode === 'signup' && password.length > 0 && (
+                    <div className="mt-2.5 p-2.5 bg-gray-50 border border-gray-200 rounded-lg space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-gray-600 flex items-center gap-1.5">
+                          <KeyRound size={13} className="text-gray-500" />
+                          Password Strength:
+                        </span>
+                        <span className={`font-bold ${passwordSecurity.text}`}>
+                          {passwordSecurity.label}
+                        </span>
+                      </div>
+                      
+                      {/* Strength bar */}
+                      <div className="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden flex gap-1">
+                        {[1, 2, 3, 4, 5].map((lvl) => (
+                          <div 
+                            key={lvl} 
+                            className={`h-full flex-1 rounded-full transition-all duration-300 ${
+                              passwordSecurity.score >= lvl ? passwordSecurity.color : 'bg-transparent'
+                            }`}
+                          />
+                        ))}
+                      </div>
+
+                      {/* Criteria checklist */}
+                      <div className="grid grid-cols-2 gap-1 text-[10px] text-gray-600 pt-1">
+                        <div className={`flex items-center gap-1 ${passwordSecurity.hasMinLength ? 'text-emerald-700 font-medium' : 'text-gray-400'}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${passwordSecurity.hasMinLength ? 'bg-emerald-500' : 'bg-gray-300'}`} />
+                          8+ characters
+                        </div>
+                        <div className={`flex items-center gap-1 ${passwordSecurity.hasNumber ? 'text-emerald-700 font-medium' : 'text-gray-400'}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${passwordSecurity.hasNumber ? 'bg-emerald-500' : 'bg-gray-300'}`} />
+                          At least 1 number
+                        </div>
+                        <div className={`flex items-center gap-1 ${passwordSecurity.hasUpper ? 'text-emerald-700 font-medium' : 'text-gray-400'}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${passwordSecurity.hasUpper ? 'bg-emerald-500' : 'bg-gray-300'}`} />
+                          Uppercase letter
+                        </div>
+                        <div className={`flex items-center gap-1 ${passwordSecurity.hasSymbol ? 'text-emerald-700 font-medium' : 'text-gray-400'}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${passwordSecurity.hasSymbol ? 'bg-emerald-500' : 'bg-gray-300'}`} />
+                          Special symbol
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-2">
@@ -560,6 +693,78 @@ export default function AuthScreen({ onCompleteProfileNeeded, onStartLocalMode, 
           </div>
         </div>
       </div>
+
+      {/* Password Reset Modal */}
+      {showResetModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-[var(--line)]">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <KeyRound size={20} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[var(--ink)]">Reset Password</h3>
+                <p className="text-xs text-gray-500">Receive a secure recovery link to update your credentials</p>
+              </div>
+            </div>
+
+            {resetSent ? (
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg text-xs space-y-2 mb-4">
+                <div className="flex items-center gap-2 text-emerald-800 font-semibold">
+                  <CheckCircle2 size={16} className="text-emerald-600" />
+                  Reset Link Dispatched
+                </div>
+                <p className="text-emerald-700 leading-relaxed">
+                  We sent an email with instructions to <strong>{resetEmail || email}</strong>. Check your inbox and follow the link to establish a new password.
+                </p>
+              </div>
+            ) : (
+              <form onSubmit={handlePasswordReset} className="space-y-4 mb-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[var(--ink)] mb-1.5">
+                    Account Email
+                  </label>
+                  <div className="relative rounded-md shadow-2xs">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+                      <Mail size={16} />
+                    </div>
+                    <input
+                      type="email"
+                      required
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      placeholder="champion@example.com"
+                      className="block w-full pl-9 pr-3 py-2 text-sm border border-[var(--line)] rounded-lg focus:ring-1 focus:ring-[var(--ink)] bg-white"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={resetting}
+                  className="w-full py-2.5 px-4 bg-[var(--ink)] text-white text-xs font-bold uppercase tracking-wider rounded-lg hover:bg-gray-800 transition-colors disabled:opacity-50 flex items-center justify-center gap-2 shadow-sm"
+                >
+                  {resetting ? (
+                    <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                  ) : (
+                    'Send Reset Link'
+                  )}
+                </button>
+              </form>
+            )}
+
+            <div className="flex justify-end pt-2 border-t border-gray-100">
+              <button
+                type="button"
+                onClick={() => setShowResetModal(false)}
+                className="px-4 py-2 text-xs font-semibold text-gray-600 hover:text-gray-900 rounded-lg hover:bg-gray-50"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
