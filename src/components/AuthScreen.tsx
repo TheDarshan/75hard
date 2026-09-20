@@ -142,18 +142,19 @@ export default function AuthScreen({ onCompleteProfileNeeded, onStartLocalMode, 
         console.error('Login error:', err);
         const code = err.code || '';
         let msg = 'Failed to sign in. Please verify your credentials.';
-        if (code === 'auth/operation-not-allowed' || err.message?.includes('operation-not-allowed')) {
-          if (onStartLocalMode) {
-            onStartLocalMode(email.split('@')[0] || 'Athlete', email, { age: 25, height: 175, weight: 75, bodyFat: 18, gender: 'male', targetWaterLiters: 4.0 });
-            setToast({ message: 'Signed in to Local Vault Mode! Protocol active.', type: 'success' });
-            return;
-          }
-          msg = 'Email/Password sign-in is not yet enabled in Firebase Console. You can use Quick Start below to access Local Vault Mode.';
-        } else if (code.includes('user-not-found') || code.includes('invalid-credential')) {
-          msg = 'Invalid email or password.';
-        } else if (code.includes('wrong-password')) {
-          msg = 'Incorrect password.';
+        
+        if (code === 'auth/wrong-password' || code.includes('wrong-password')) {
+          msg = 'Incorrect password. Please verify your credentials or use "Forgot password?".';
+        } else if (code.includes('invalid-credential') || code.includes('user-not-found')) {
+          msg = 'Invalid email or password. Please verify your credentials.';
+        } else if (code.includes('too-many-requests')) {
+          msg = 'Account temporarily locked due to multiple failed login attempts. Please reset your password or try again later.';
+        } else if (code === 'auth/operation-not-allowed' || err.message?.includes('operation-not-allowed') || err.message?.includes('PASSWORD_LOGIN_DISABLED')) {
+          msg = 'Email/Password sign-in is not enabled in your Firebase Console. Please enable the Email/Password provider in Firebase Console, or use "Quick Start: Local Vault Mode" below.';
+        } else if (err.message) {
+          msg = err.message;
         }
+        
         setAuthError(msg);
         setToast({ message: msg, type: 'error' });
       } finally {
@@ -221,23 +222,13 @@ export default function AuthScreen({ onCompleteProfileNeeded, onStartLocalMode, 
       const isOpNotAllowed = err.code === 'auth/operation-not-allowed' || err.message?.includes('operation-not-allowed');
       
       if (isOpNotAllowed) {
-        // Automatically activate seamless Local Vault mode so user never gets blocked by Firebase console configuration
-        if (onStartLocalMode) {
-          onStartLocalMode(name.trim() || 'Athlete', email.trim() || 'athlete@local.vault', profileData);
-          setToast({ 
-            message: 'Signed up in Local Vault Mode! Protocol unlocked.', 
-            type: 'success' 
-          });
-          return;
-        }
-
         setPendingLocalPayload({
           name: name.trim() || 'Athlete',
           email: email.trim() || 'local@athlete.internal',
           profile: profileData
         });
-        setAuthError('Firebase Email/Password provider is not yet enabled in the Firebase Console. You can immediately launch your protocol in Local Vault Mode below!');
-        setToast({ message: 'Cloud auth disabled. You can start in Local Mode.', type: 'error' });
+        setAuthError('Email/Password registration is not yet enabled in the Firebase Console for project the75hard-b0081. You can enable it in Firebase Console, or click "Launch Day 1 in Local Vault Mode" below.');
+        setToast({ message: 'Cloud auth not enabled. Local mode available below.', type: 'error' });
       } else {
         let msg = err.message || 'Registration failed.';
         if (err.code === 'auth/email-already-in-use') {
