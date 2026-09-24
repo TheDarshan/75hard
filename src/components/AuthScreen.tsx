@@ -112,14 +112,30 @@ export default function AuthScreen({ onCompleteProfileNeeded, onStartLocalMode, 
       const cred = await signInWithPopup(auth, googleProvider);
       setToast({ message: `Welcome ${cred.user.displayName || 'Champion'}!`, type: 'success' });
     } catch (err: any) {
-      console.error('Google Sign-in error:', err);
-      const isOpNotAllowed = err.code === 'auth/operation-not-allowed' || err.message?.includes('operation-not-allowed');
-      if (isOpNotAllowed) {
-        setAuthError('Google sign-in is not enabled for this Firebase project. You can start in Local Mode below.');
-      } else {
-        setAuthError(err.message || 'Google sign-in failed');
+      const code = err?.code || '';
+      
+      // If the user dismissed or cancelled the popup, do not treat as an error
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
       }
-      setToast({ message: 'Google sign-in failed', type: 'error' });
+
+      if (code === 'auth/popup-blocked') {
+        const msg = 'Sign-in popup was blocked by your browser. Please enable popups for this site and try again.';
+        setAuthError(msg);
+        setToast({ message: msg, type: 'error' });
+        return;
+      }
+
+      console.warn('Google Sign-in notice:', err?.message || err);
+      const isOpNotAllowed = code === 'auth/operation-not-allowed' || err.message?.includes('operation-not-allowed');
+      if (isOpNotAllowed) {
+        setAuthError('Google sign-in is not enabled in Firebase Console. You can sign in with Email & Password or use Local Mode.');
+        setToast({ message: 'Google sign-in provider not enabled in Firebase Console.', type: 'error' });
+      } else {
+        const msg = err.message || 'Google sign-in failed. Please try again.';
+        setAuthError(msg);
+        setToast({ message: msg, type: 'error' });
+      }
     } finally {
       setSubmitting(false);
     }
