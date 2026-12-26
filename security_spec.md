@@ -1,21 +1,23 @@
 # 75 Hard Tracker Security Specification
 
 ## Data Invariants
-1. **Zero-Trust Identity**: Each user document `/users/{userId}` belongs strictly and exclusively to the authenticated user where `request.auth.uid == userId`.
-2. **Strict Privacy & PII Protection**: Biometric metrics (age, height, weight, body fat %, notes, logs) are confidential. Cross-user reading or listing is strictly prohibited.
-3. **Immutable Identity**: The `id` property in the incoming UserState document must always match `request.auth.uid` and `{userId}` path parameter.
-4. **Data Integrity**: Input and task schemas are strictly validated with finite boundaries (e.g. valid age, height, weight, body fat values).
+1. **Zero-Trust Verified Identity**: Every `/users/{userId}` document belongs strictly to an authenticated, email-verified user (`request.auth != null && request.auth.token.email_verified == true && request.auth.uid == userId`).
+2. **Strict Privacy & PII Protection**: Biometrics (`age`, `height`, `weight`, `startingWeight`, `bodyFat`), email, notes, and logs are never readable or listable by other users.
+3. **Immutable Identity & Baseline**: `id` must always match `request.auth.uid` and `{userId}` on create and remain unchanged on update. Once set, `profile.startingWeight` cannot be overwritten.
+4. **Action-Based Strict Updates**: Updates are partitioned into explicit actions (`affectedKeys().hasOnly(...)`) wrapped by full schema validation (`isValidUserState(incoming())`).
+5. **Bounded Resources**: Strings, maps, and arrays (`weightHistory`, `history`, `dailyLogs`) carry explicit size limits to prevent resource poisoning.
+6. **Self-Serve Deletion**: Verified owners may delete their own `/users/{userId}` document during permanent account deletion.
 
 ## The "Dirty Dozen" Payloads (Denial Tests)
-1. **Unauthenticated Read**: Attempting to read `/users/{userId}` without signing in (Rejected: `request.auth != null`).
-2. **Cross-User Snooping**: User B attempting to read User A's `/users/{userA_id}` (Rejected: `request.auth.uid == userId`).
-3. **Cross-User Modification**: User B attempting to overwrite User A's `/users/{userA_id}` (Rejected: `request.auth.uid == userId`).
-4. **Identity Spoofing on Create**: Creating a document where `id` in payload differs from `request.auth.uid`.
-5. **Path Poisoning**: Passing a malicious path like `/users/..%2Fother`.
-6. **Resource Poisoning**: Injecting an unbounded 10MB payload into `dailyLogs` or notes.
-7. **Negative or Out-of-Bounds Metrics**: Setting age < 0 or > 150, or negative weight.
-8. **Invalid Status Transition**: Bypassing allowed status strings.
-9. **Malicious Admin Escalation**: Attempting to inject elevated roles or flags into user document.
-10. **Query Scraping (Unbounded List)**: Querying all `/users` without `where('id', '==', auth.uid)`.
-11. **Type Poisoning**: Sending boolean for `currentDay` or numbers for string notes.
-12. **Orphaned User Document**: Writing to a mismatched user path.
+1. **Unauthenticated Read**: Read `/users/{userId}` with `request.auth == null` → DENIED.
+2. **Unverified Email Access**: Read or write `/users/{userId}` with `request.auth.token.email_verified == false` → DENIED.
+3. **Cross-User Snooping**: User B reads User A's `/users/{userA}` → DENIED.
+4. **Cross-User Modification / Deletion**: User B updates or deletes User A's `/users/{userA}` → DENIED.
+5. **Identity Spoofing on Create**: Create `/users/{uid}` where payload `id != request.auth.uid` → DENIED.
+6. **Shadow / Ghost Field Escalation**: Create or update containing `isAdmin: true` or `role: "admin"` → DENIED via `hasOnly`.
+7. **Path Poisoning**: Access `/users/bad$id%2F..` → DENIED via `isValidId` regex.
+8. **Out-of-Bounds Biometrics**: Set `age: 5`, `height: 999`, `weight: -10`, or `bodyFat: 99` → DENIED.
+9. **Baseline Tampering**: Overwrite existing `profile.startingWeight` to spoof weight loss delta → DENIED.
+10. **Array Exhaustion**: Write > 150 items in `dailyLogs` or > 200 items in `weightHistory` → DENIED.
+11. **Unbounded List Scraping**: Execute collection query on `/users` without `where('id', '==', auth.uid)` → DENIED.
+12. **Type Poisoning**: Send boolean for `currentDay`, string for `profile.weight`, or invalid `status` enum → DENIED.

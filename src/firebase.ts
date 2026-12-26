@@ -1,43 +1,22 @@
 import { initializeApp, getApp, getApps } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
-
-const DEFAULT_CONFIG = {
-  projectId: "the75hard-b0081",
-  appId: "1:243137082462:web:9b457e4e4dac6e1f03f0cf",
-  apiKey: "AIzaSyBBFa7Dr-IOKr546sPuQ3qyVtZc1A2BKro",
-  authDomain: "the75hard-b0081.firebaseapp.com",
-  firestoreDatabaseId: "ai-studio-75hardtracker-00ca0420-ba06-433c-a8c8-c6707eccc778",
-  storageBucket: "the75hard-b0081.firebasestorage.app",
-  messagingSenderId: "243137082462"
-};
+import appletConfig from '../firebase-applet-config.json';
 
 function getFirebaseConfig() {
-  if (typeof process !== 'undefined' && process.env?.VITE_FIREBASE_API_KEY) {
-    return {
-      apiKey: process.env.VITE_FIREBASE_API_KEY,
-      authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN,
-      projectId: process.env.VITE_FIREBASE_PROJECT_ID,
-      storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET,
-      messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-      appId: process.env.VITE_FIREBASE_APP_ID,
-      firestoreDatabaseId: process.env.VITE_FIREBASE_DATABASE_ID || DEFAULT_CONFIG.firestoreDatabaseId
-    };
-  }
-  // In client vite environment:
-  if (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_FIREBASE_API_KEY) {
-    const env = (import.meta as any).env;
+  const env = typeof import.meta !== 'undefined' ? (import.meta as any).env : undefined;
+  if (env?.VITE_FIREBASE_API_KEY) {
     return {
       apiKey: env.VITE_FIREBASE_API_KEY,
-      authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-      projectId: env.VITE_FIREBASE_PROJECT_ID,
-      storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-      messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-      appId: env.VITE_FIREBASE_APP_ID,
-      firestoreDatabaseId: env.VITE_FIREBASE_DATABASE_ID || DEFAULT_CONFIG.firestoreDatabaseId
+      authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || appletConfig.authDomain,
+      projectId: env.VITE_FIREBASE_PROJECT_ID || appletConfig.projectId,
+      storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || appletConfig.storageBucket,
+      messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || appletConfig.messagingSenderId,
+      appId: env.VITE_FIREBASE_APP_ID || appletConfig.appId,
+      firestoreDatabaseId: env.VITE_FIREBASE_DATABASE_ID || appletConfig.firestoreDatabaseId
     };
   }
-  return DEFAULT_CONFIG;
+  return appletConfig;
 }
 
 const config = getFirebaseConfig();
@@ -56,7 +35,7 @@ export enum OperationType {
   DELETE = 'delete',
   LIST = 'list',
   GET = 'get',
-  WRITE = 'write',
+  WRITE = 'write'
 }
 
 export interface FirestoreErrorInfo {
@@ -76,7 +55,11 @@ export interface FirestoreErrorInfo {
   };
 }
 
-export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -85,10 +68,11 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
       emailVerified: auth.currentUser?.emailVerified,
       isAnonymous: auth.currentUser?.isAnonymous,
       tenantId: auth.currentUser?.tenantId,
-      providerInfo: auth.currentUser?.providerData?.map(provider => ({
-        providerId: provider.providerId,
-        email: provider.email,
-      })) || []
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email
+        })) || []
     },
     operationType,
     path
@@ -97,8 +81,12 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Validate connection safely
 export async function testConnection() {
-  // Verification hook without unauthorized document reads
-  return true;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
 }

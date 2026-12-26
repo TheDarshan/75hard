@@ -1,170 +1,112 @@
 import React from 'react';
-import { 
-  Flame, 
-  CheckCircle2, 
-  Calendar, 
-  User, 
-  LogOut, 
-  Bell, 
-  BookOpen, 
-  Settings, 
-  Activity,
-  Layers
-} from 'lucide-react';
-import { UserState } from '../types';
+import { LogOut, Sun, Moon } from 'lucide-react';
+
+export type Screen = 'dashboard' | 'progress' | 'rules' | 'settings';
 
 interface NavbarProps {
-  userState: UserState;
-  currentScreen: 'dashboard' | 'progress' | 'rules' | 'settings';
-  setCurrentScreen: (screen: 'dashboard' | 'progress' | 'rules' | 'settings') => void;
+  currentScreen: Screen;
+  setCurrentScreen: (screen: Screen) => void;
   onSignOut: () => void;
-  pendingTasksCount: number;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
 }
 
-export default function Navbar({ 
-  userState, 
-  currentScreen, 
-  setCurrentScreen, 
+const NAV_ITEMS: { id: Screen; label: string }[] = [
+  { id: 'dashboard', label: 'Protocol' },
+  { id: 'progress', label: 'Progress' },
+  { id: 'rules', label: 'Rules' },
+  { id: 'settings', label: 'Settings' }
+];
+
+export default function Navbar({
+  currentScreen,
+  setCurrentScreen,
   onSignOut,
-  pendingTasksCount 
+  theme,
+  onToggleTheme
 }: NavbarProps) {
-  const isComplete = Object.values(userState.tasks || {}).every(Boolean);
-
   return (
-    <nav className="bg-white border-b border-[var(--line)] sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16 items-center">
-          {/* Brand & Day Status */}
-          <div className="flex items-center gap-4">
-            <div 
-              onClick={() => setCurrentScreen('dashboard')}
-              className="flex items-center gap-2 cursor-pointer select-none"
-            >
-              <div className="w-9 h-9 rounded-xl bg-[var(--ink)] text-white flex items-center justify-center font-black text-sm tracking-tighter shadow-2xs">
-                75
-              </div>
-              <div className="hidden sm:block">
-                <span className="font-extrabold tracking-tight text-sm uppercase text-[var(--ink)] block leading-none">
-                  75 HARD
-                </span>
-                <span className="text-[10px] tracking-widest text-[var(--ink-muted)] font-mono uppercase">
-                  DISCIPLINE ENGINE
-                </span>
-              </div>
-            </div>
+    <header className="sticky top-0 z-40 bg-[var(--surface)]/95 backdrop-blur-xs border-b border-[var(--line)]">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between gap-4 sm:gap-8 h-14 sm:h-16">
+          {/* Zone 1: Single-line brand wordmark */}
+          <button
+            type="button"
+            onClick={() => setCurrentScreen('dashboard')}
+            className="text-base sm:text-lg font-extrabold tracking-tight text-[var(--ink)] whitespace-nowrap shrink-0 cursor-pointer"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
+            75 Hard Tracker
+          </button>
 
-            <div className="h-6 w-px bg-gray-200 hidden sm:block"></div>
+          {/* Zone 2: Concise single-line navigation links */}
+          <nav className="hidden md:flex items-center gap-6" aria-label="Primary">
+            {NAV_ITEMS.map((item) => {
+              const active = currentScreen === item.id;
+              return (
+                <button
+                  key={item.id}
+                  id={`nav-${item.id}-btn`}
+                  type="button"
+                  onClick={() => setCurrentScreen(item.id)}
+                  className={`text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'text-[var(--ink)] border-[var(--ink)]'
+                      : 'text-[var(--ink-muted)] border-transparent hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
 
-            {/* Day & Streak Pills */}
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black tracking-wider bg-[var(--ink)] text-white shadow-2xs">
-                <Calendar size={12} className="text-amber-400" />
-                DAY {userState.currentDay} / 75
-              </span>
-
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200">
-                <Flame size={12} className="text-amber-500 fill-amber-500" />
-                {userState.streak} STREAK
-              </span>
-
-              {userState.restarts > 0 && (
-                <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono text-gray-500 bg-gray-100">
-                  {userState.restarts} {userState.restarts === 1 ? 'restart' : 'restarts'}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Navigation Links */}
-          <div className="flex items-center gap-1 sm:gap-2">
+          {/* Zone 3: Theme switch & sign out */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              id="nav-dashboard-btn"
-              onClick={() => setCurrentScreen('dashboard')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors ${
-                currentScreen === 'dashboard'
-                  ? 'bg-gray-100 text-[var(--ink)]'
-                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-gray-50'
-              }`}
+              id="navbar-theme-toggle"
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+              className="p-2 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
             >
-              <Layers size={14} />
-              <span className="hidden md:inline">Protocol</span>
+              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
             </button>
-
             <button
-              id="nav-progress-btn"
-              onClick={() => setCurrentScreen('progress')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors ${
-                currentScreen === 'progress'
-                  ? 'bg-gray-100 text-[var(--ink)]'
-                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-gray-50'
-              }`}
+              id="navbar-signout-btn"
+              type="button"
+              onClick={onSignOut}
+              aria-label="Sign out"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--line)] text-xs font-semibold text-[var(--ink-muted)] hover:text-red-600 dark:hover:text-red-400 hover:border-red-300 dark:hover:border-red-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Activity size={14} />
-              <span className="hidden md:inline">Biometrics & Grid</span>
+              <LogOut size={14} />
+              <span className="hidden sm:inline">Sign Out</span>
             </button>
-
-            <button
-              id="nav-rules-btn"
-              onClick={() => setCurrentScreen('rules')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors ${
-                currentScreen === 'rules'
-                  ? 'bg-gray-100 text-[var(--ink)]'
-                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-gray-50'
-              }`}
-            >
-              <BookOpen size={14} />
-              <span className="hidden md:inline">Rules</span>
-            </button>
-
-            <button
-              id="nav-settings-btn"
-              onClick={() => setCurrentScreen('settings')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors ${
-                currentScreen === 'settings'
-                  ? 'bg-gray-100 text-[var(--ink)]'
-                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-gray-50'
-              }`}
-            >
-              <Settings size={14} />
-              <span className="hidden md:inline">Settings</span>
-            </button>
-
-            <div className="h-5 w-px bg-gray-200 mx-1"></div>
-
-            {/* Notification Bell Badge */}
-            <div 
-              className="relative cursor-pointer p-2 text-gray-500 hover:text-[var(--ink)] transition-colors rounded-lg hover:bg-gray-100"
-              title={pendingTasksCount > 0 ? `${pendingTasksCount} tasks remaining today` : "All tasks completed!"}
-              onClick={() => setCurrentScreen('dashboard')}
-            >
-              <Bell size={18} />
-              {pendingTasksCount > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] font-bold flex items-center justify-center ring-2 ring-white animate-pulse">
-                  {pendingTasksCount}
-                </span>
-              )}
-              {pendingTasksCount === 0 && (
-                <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-white"></span>
-              )}
-            </div>
-
-            {/* User Profile & Sign Out */}
-            <div className="flex items-center gap-2 pl-2">
-              <span className="text-xs font-bold text-[var(--ink)] hidden lg:inline max-w-[120px] truncate">
-                {userState.name}
-              </span>
-              <button
-                id="navbar-signout-btn"
-                onClick={onSignOut}
-                title="Sign out of account"
-                className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors"
-              >
-                <LogOut size={16} />
-              </button>
-            </div>
           </div>
         </div>
+
+        {/* Mobile navigation row */}
+        <nav className="flex md:hidden items-center justify-between gap-2 pb-2.5 overflow-x-auto" aria-label="Mobile primary">
+          {NAV_ITEMS.map((item) => {
+            const active = currentScreen === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setCurrentScreen(item.id)}
+                className={`flex-1 py-1.5 px-2 rounded-md text-xs font-semibold text-center whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[var(--surface-muted)] text-[var(--ink)]'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
       </div>
-    </nav>
+    </header>
   );
 }

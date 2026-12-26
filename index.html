@@ -3,14 +3,57 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>75 Hard Tracker</title>
-    <meta name="description" content="A private, zero-compromise 75 Hard discipline tracker for individuals worldwide with custom onboarding, biometric metrics, and daily protocol management." />
-    <meta property="og:title" content="75 Hard Tracker" />
-    <meta property="og:description" content="A private, zero-compromise 75 Hard discipline tracker for individuals worldwide with custom onboarding, biometric metrics, and daily protocol management." />
+    <title>75 Hard Tracker – Daily Discipline &amp; Habit Protocol</title>
+    <meta
+      name="description"
+      content="Track your 75 Hard daily non-negotiables, hydration, workouts, reading, and biometric progress across timezones with private verified cloud sync."
+    />
+    <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0B1120" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="75 Hard Tracker" />
+    <meta property="og:title" content="75 Hard Tracker – Daily Discipline &amp; Habit Protocol" />
+    <meta
+      property="og:description"
+      content="Track your 75 Hard daily non-negotiables, hydration, workouts, reading, and biometric progress across timezones with private verified cloud sync."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="75 Hard Tracker – Daily Discipline &amp; Habit Protocol" />
+    <meta
+      name="twitter:description"
+      content="Track your 75 Hard daily non-negotiables, hydration, workouts, reading, and biometric progress across timezones with private verified cloud sync."
+    />
+    <script>
+      (function () {
+        try {
+          var theme = localStorage.getItem('75hard_theme');
+          if (theme === 'dark') {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "75 Hard Tracker",
+        "applicationCategory": "HealthApplication",
+        "operatingSystem": "All",
+        "description": "Track your 75 Hard daily non-negotiables, hydration, workouts, reading, and biometric progress across timezones with private verified cloud sync.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

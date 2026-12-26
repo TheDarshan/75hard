@@ -1,29 +1,35 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { formatInTimeZone } from 'date-fns-tz';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const TIMEZONE = 'Asia/Kolkata';
 
 const expressApp = express();
 expressApp.use(express.json());
 
+function resolveTimezone(raw: unknown): string {
+  if (typeof raw !== 'string' || !raw.trim()) return 'UTC';
+  const candidate = raw.trim();
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: candidate });
+    return candidate;
+  } catch {
+    return 'UTC';
+  }
+}
+
 // Universal System Health & Time API
-expressApp.get('/api/health', (req, res) => {
+expressApp.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: Date.now() });
 });
 
 expressApp.get('/api/server-time', (req, res) => {
   try {
+    const timezone = resolveTimezone(req.query.tz);
     const now = new Date();
     res.json({
-      date: formatInTimeZone(now, TIMEZONE, 'yyyy-MM-dd'),
-      time: formatInTimeZone(now, TIMEZONE, 'HH:mm'),
-      timezone: TIMEZONE,
+      date: formatInTimeZone(now, timezone, 'yyyy-MM-dd'),
+      time: formatInTimeZone(now, timezone, 'HH:mm'),
+      timezone,
       deadlineHour: 21,
       timestamp: Date.now()
     });
@@ -41,12 +47,12 @@ if (process.env.NODE_ENV !== 'production' && !process.env.VERCEL) {
   setupVite();
 } else if (!process.env.VERCEL) {
   expressApp.use(express.static(path.join(process.cwd(), 'dist')));
-  expressApp.get('*', (req, res) => res.sendFile(path.join(process.cwd(), 'dist/index.html')));
+  expressApp.get('*', (_req, res) => res.sendFile(path.join(process.cwd(), 'dist/index.html')));
 }
 
 export default expressApp;
 
 if (!process.env.VERCEL) {
   const PORT = Number(process.env.PORT) || 3000;
-  expressApp.listen(PORT, '0.0.0.0', () => console.log(`75 Hard Platform Server running on port ${PORT}`));
+  expressApp.listen(PORT, '0.0.0.0', () => console.log(`75 Hard Tracker Server running on port ${PORT}`));
 }

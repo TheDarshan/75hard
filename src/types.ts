@@ -1,25 +1,30 @@
+export type UnitSystem = 'metric' | 'imperial';
+
 export interface UserProfile {
   age: number;
-  height: number; // in cm
-  weight: number; // in kg
-  bodyFat: number; // estimated percentage, e.g. 15
-  gender?: string;
-  targetWaterLiters: number; // default 4.0
+  height: number; // canonical cm
+  weight: number; // canonical current weight in kg
+  startingWeight?: number; // immutable canonical baseline weight in kg
+  bodyFat: number; // estimated percentage
+  gender?: 'male' | 'female' | 'other' | string;
+  targetWaterLiters: number; // canonical liters (default 4.0 or 3.8)
+  unitSystem?: UnitSystem;
+  timezone?: string; // IANA timezone string
   createdAt?: string;
 }
 
 export interface UserTasks {
-  diet: boolean; // Follow diet, zero cheat meals, no alcohol
-  workout1: boolean; // 45-min workout 1
-  workout2Outdoors: boolean; // 45-min workout 2 (outdoors)
-  water: boolean; // Drink 1 gallon / target water
-  reading: boolean; // 10 pages non-fiction reading
-  progressPic: boolean; // Take progress photo / weigh-in
+  diet: boolean;
+  workout1: boolean;
+  workout2Outdoors: boolean;
+  water: boolean;
+  reading: boolean;
+  progressPic: boolean;
   [key: string]: boolean;
 }
 
 export interface UserInputs {
-  water: number;
+  water: number; // canonical liters
   caloriesBurned?: number;
   workout1Details?: string;
   workout2Details?: string;
@@ -34,7 +39,7 @@ export interface UserInputs {
 
 export interface WeightEntry {
   day: number;
-  weight: number;
+  weight: number; // canonical kg
   date: string;
 }
 
@@ -50,13 +55,6 @@ export interface DailyLogEntry {
   day: number;
   tasks: Record<string, boolean>;
   inputs: Record<string, any>;
-}
-
-export interface AppUser {
-  uid: string;
-  displayName: string | null;
-  email: string | null;
-  isLocal?: boolean;
 }
 
 export interface UserState {

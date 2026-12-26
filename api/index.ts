@@ -1,27 +1,37 @@
 import express from 'express';
 import { formatInTimeZone } from 'date-fns-tz';
 
-const TIMEZONE = 'Asia/Kolkata';
-
 const app = express();
 app.use(express.json());
 
-app.get('/api/health', (req, res) => {
+function resolveTimezone(raw: unknown): string {
+  if (typeof raw !== 'string' || !raw.trim()) return 'UTC';
+  const candidate = raw.trim();
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: candidate });
+    return candidate;
+  } catch {
+    return 'UTC';
+  }
+}
+
+app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: Date.now() });
 });
 
 app.get('/api/server-time', (req, res) => {
   try {
+    const timezone = resolveTimezone(req.query.tz);
     const now = new Date();
     res.json({
-      date: formatInTimeZone(now, TIMEZONE, 'yyyy-MM-dd'),
-      time: formatInTimeZone(now, TIMEZONE, 'HH:mm'),
-      timezone: TIMEZONE,
+      date: formatInTimeZone(now, timezone, 'yyyy-MM-dd'),
+      time: formatInTimeZone(now, timezone, 'HH:mm'),
+      timezone,
       deadlineHour: 21,
       timestamp: Date.now()
     });
   } catch (err: any) {
-    res.status(500).json({ error: 'Failed to calculate server time', details: err.message });
+    res.status(500).json({ error: 'Failed to calculate time', details: err.message });
   }
 });
 

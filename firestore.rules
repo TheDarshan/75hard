@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Default Deny Catch-All
+    // Global default-deny safety net
     match /{document=**} {
       allow read, write: if false;
     }
@@ -10,8 +10,12 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
     function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+      return isVerified() && request.auth.uid == userId;
     }
 
     function incoming() {
@@ -23,43 +27,100 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128;
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
     }
 
     function isValidUserProfile(p) {
       return p is map
+        && p.keys().hasAll(['age', 'height', 'weight', 'bodyFat'])
+        && p.keys().hasOnly([
+          'age', 'height', 'weight', 'startingWeight', 'bodyFat',
+          'gender', 'targetWaterLiters', 'unitSystem', 'timezone', 'createdAt'
+        ])
         && (p.age is number && p.age >= 10 && p.age <= 120)
         && (p.height is number && p.height >= 40 && p.height <= 300)
         && (p.weight is number && p.weight >= 20 && p.weight <= 500)
-        && (p.bodyFat is number && p.bodyFat >= 2 && p.bodyFat <= 70);
+        && (!('startingWeight' in p) || (p.startingWeight is number && p.startingWeight >= 20 && p.startingWeight <= 500))
+        && (p.bodyFat is number && p.bodyFat >= 2 && p.bodyFat <= 70)
+        && (!('targetWaterLiters' in p) || (p.targetWaterLiters is number && p.targetWaterLiters >= 1 && p.targetWaterLiters <= 10))
+        && (!('unitSystem' in p) || p.unitSystem in ['metric', 'imperial'])
+        && isValidOptionalString(p, 'gender', 32)
+        && isValidOptionalString(p, 'timezone', 64)
+        && isValidOptionalString(p, 'createdAt', 64);
     }
 
     function isValidUserState(data) {
-      return data.id is string && data.id.size() <= 128
+      return data.keys().hasAll(['id', 'name', 'currentDay', 'tasks', 'inputs', 'profile'])
+        && data.keys().hasOnly([
+          'id', 'name', 'email', 'profile', 'startDate', 'currentDay',
+          'streak', 'restarts', 'status', 'lastUpdated', 'lastProcessedDate',
+          'tasks', 'inputs', 'weightHistory', 'history', 'dailyLogs'
+        ])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.id == request.auth.uid
         && data.name is string && data.name.size() > 0 && data.name.size() <= 128
-        && data.currentDay is number && data.currentDay >= 1 && data.currentDay <= 100
-        && data.tasks is map
-        && data.inputs is map
-        && (!('weightHistory' in data) || data.weightHistory is list)
-        && (!('history' in data) || data.history is list)
-        && (!('dailyLogs' in data) || data.dailyLogs is list)
+        && isValidOptionalString(data, 'email', 128)
+        && isValidOptionalString(data, 'startDate', 64)
+        && (!('lastUpdated' in data) || data.lastUpdated == null || (data.lastUpdated is string && data.lastUpdated.size() <= 64))
+        && (!('lastProcessedDate' in data) || data.lastProcessedDate == null || (data.lastProcessedDate is string && data.lastProcessedDate.size() <= 32))
+        && (data.currentDay is number && data.currentDay >= 1 && data.currentDay <= 100)
+        && (!('streak' in data) || (data.streak is number && data.streak >= 0 && data.streak <= 100))
+        && (!('restarts' in data) || (data.restarts is number && data.restarts >= 0 && data.restarts <= 1000))
+        && (!('status' in data) || data.status in ['active', 'failed', 'completed'])
+        && (data.tasks is map && data.tasks.size() <= 20)
+        && (data.inputs is map && data.inputs.size() <= 30)
+        && (!('weightHistory' in data) || (data.weightHistory is list && data.weightHistory.size() <= 200 && (data.weightHistory.size() == 0 || data.weightHistory[0] is map)))
+        && (!('history' in data) || (data.history is list && data.history.size() <= 100 && (data.history.size() == 0 || data.history[0] is map)))
+        && (!('dailyLogs' in data) || (data.dailyLogs is list && data.dailyLogs.size() <= 150 && (data.dailyLogs.size() == 0 || data.dailyLogs[0] is map)))
         && isValidUserProfile(data.profile);
     }
 
+    function preservesStartingWeight() {
+      return !('startingWeight' in existing().profile)
+        || ('startingWeight' in incoming().profile && incoming().profile.startingWeight == existing().profile.startingWeight);
+    }
+
     match /users/{userId} {
-      // Complete privacy: Only the individual user can read, list, or mutate their own document
-      allow get: if isOwner(userId);
-      allow list: if isSignedIn() && resource.data.id == request.auth.uid;
+      // Strictly isolated per verified authenticated owner
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isVerified() && resource.data.id == request.auth.uid;
+
       allow create: if isOwner(userId)
         && isValidId(userId)
-        && incoming().id == request.auth.uid
-        && isValidUserState(incoming());
+        && isValidUserState(incoming())
+        && incoming().id == userId;
+
       allow update: if isOwner(userId)
         && isValidId(userId)
+        && isValidUserState(incoming())
         && incoming().id == existing().id
-        && isValidUserState(incoming());
-      allow delete: if isOwner(userId);
+        && preservesStartingWeight()
+        && (
+          // Action: toggle task
+          incoming().diff(existing()).affectedKeys().hasOnly(['tasks', 'lastUpdated']) ||
+          // Action: update daily inputs (may auto-complete water task)
+          incoming().diff(existing()).affectedKeys().hasOnly(['inputs', 'tasks', 'lastUpdated']) ||
+          // Action: complete day
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'currentDay', 'streak', 'status', 'lastProcessedDate',
+            'tasks', 'inputs', 'dailyLogs', 'lastUpdated'
+          ]) ||
+          // Action: log weight check-in
+          incoming().diff(existing()).affectedKeys().hasOnly(['profile', 'weightHistory', 'lastUpdated']) ||
+          // Action: update profile/settings (units, timezone, biometrics)
+          incoming().diff(existing()).affectedKeys().hasOnly(['profile', 'lastUpdated']) ||
+          // Action: restart challenge at Day 1
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'currentDay', 'streak', 'restarts', 'status', 'startDate',
+            'tasks', 'inputs', 'history', 'lastUpdated'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
     }
   }
 }
-

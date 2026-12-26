@@ -1,203 +1,177 @@
 import React from 'react';
-import { 
-  Check, 
-  Utensils, 
-  Dumbbell, 
-  Trees, 
-  Droplets, 
-  BookOpen, 
-  Camera, 
-  Clock, 
-  CheckCircle2, 
-  AlertCircle,
-  ArrowRight,
-  LogOut
-} from 'lucide-react';
-import { UserState } from '../types';
+import { Check, CheckCircle2 } from 'lucide-react';
+import { UnitSystem, UserState } from '../types';
+import { formatWater } from '../utils/unitsAndTime';
 
 interface ChecklistProtocolProps {
   userState: UserState;
+  unitSystem: UnitSystem;
   onToggleTask: (taskKey: string, nextValue: boolean) => Promise<void>;
   onCompleteDay: () => Promise<void>;
   completingDay: boolean;
 }
 
-interface TaskMeta {
+export interface TaskMeta {
   key: string;
   title: string;
-  description: string;
-  icon: React.ReactNode;
+  description: (waterTargetLabel: string) => string;
   category: string;
 }
 
 export const PROTOCOL_TASKS: TaskMeta[] = [
   {
     key: 'diet',
-    title: 'Follow a Strict Diet',
-    description: 'Zero cheat meals, zero sugar spikes, absolute zero alcohol. Discipline in fuel.',
-    icon: <Utensils size={18} className="text-amber-500" />,
+    title: 'Follow a strict diet',
+    description: () => 'Stick to your chosen meal plan with zero cheat meals and zero alcohol.',
     category: 'Nutrition'
   },
   {
     key: 'workout1',
-    title: '45-Min Workout #1',
-    description: 'First dedicated exercise block. Weightlifting, circuit, run, or intense conditioning.',
-    icon: <Dumbbell size={18} className="text-blue-500" />,
-    category: 'Physical'
+    title: '45-minute workout #1',
+    description: () => 'First dedicated training session—strength, conditioning, or cardio.',
+    category: 'Training'
   },
   {
     key: 'workout2Outdoors',
-    title: '45-Min Workout #2 (Outdoors)',
-    description: 'Must be completed completely outside. Rain, cold, wind or sun — no exceptions.',
-    icon: <Trees size={18} className="text-emerald-500" />,
-    category: 'Mental Grit'
+    title: '45-minute workout #2 (outdoors)',
+    description: () => 'Separate session completed completely outdoors regardless of weather.',
+    category: 'Outdoors'
   },
   {
     key: 'water',
-    title: 'Drink 1 Gallon of Water (3.8L - 4.0L)',
-    description: 'Only pure plain water. Tea, pre-workout, and coffee do not count towards the gallon.',
-    icon: <Droplets size={18} className="text-cyan-500" />,
+    title: 'Hit daily water target',
+    description: (target) => `Drink ${target} of pure, plain water. Coffee, tea, and shakes do not count.`,
     category: 'Hydration'
   },
   {
     key: 'reading',
-    title: 'Read 10 Pages (Non-Fiction)',
-    description: 'Educational, business, mindset or self-improvement book. No audiobooks or fiction.',
-    icon: <BookOpen size={18} className="text-indigo-500" />,
-    category: 'Mindset'
+    title: 'Read 10 pages of non-fiction',
+    description: () => 'Physical book or e-reader only. No audiobooks or fiction.',
+    category: 'Reading'
   },
   {
     key: 'progressPic',
-    title: 'Daily Progress Photo & Weigh-in',
-    description: 'Take an honest daily physical progress photo to document transformation.',
-    icon: <Camera size={18} className="text-rose-500" />,
-    category: 'Accountability'
+    title: 'Take daily progress photo',
+    description: () => 'Document your daily commitment and honest physical progress.',
+    category: 'Photo'
   }
 ];
 
 export default function ChecklistProtocol({
   userState,
+  unitSystem,
   onToggleTask,
   onCompleteDay,
   completingDay
 }: ChecklistProtocolProps) {
   const tasks = userState.tasks || {};
-  const completedCount = PROTOCOL_TASKS.filter(t => !!tasks[t.key]).length;
+  const completedCount = PROTOCOL_TASKS.filter((t) => !!tasks[t.key]).length;
   const totalTasks = PROTOCOL_TASKS.length;
   const progressPercent = Math.round((completedCount / totalTasks) * 100);
   const allTasksDone = completedCount === totalTasks;
+  const targetWaterLabel = formatWater(userState.profile?.targetWaterLiters || 4.0, unitSystem);
 
   return (
-    <div className="space-y-6">
-      {/* Header with Day Status & Complete Action */}
-      <div className="bg-white rounded-xl border border-[var(--line)] p-6 shadow-2xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <h2 className="text-lg font-black uppercase tracking-tight text-[var(--ink)]">
-                Today's Protocol Execution
-              </h2>
-              <span className="badge-minimal">DAY {userState.currentDay}</span>
-            </div>
+    <div className="space-y-4">
+      {/* Summary & Complete Action */}
+      <div className="surface-card p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-bold tracking-tight text-[var(--ink)]">
+              Daily checklist
+            </h2>
             <p className="text-xs text-[var(--ink-muted)]">
-              {allTasksDone 
-                ? "Every rule conquered for today! Submit to lock in Day " + userState.currentDay + "."
-                : `${totalTasks - completedCount} non-negotiable tasks remaining before the day ends.`
-              }
+              {allTasksDone
+                ? `All ${totalTasks} rules completed. Submit to advance past Day ${userState.currentDay}.`
+                : `${totalTasks - completedCount} of ${totalTasks} tasks remaining for Day ${userState.currentDay}.`}
             </p>
           </div>
 
           <button
             id="submit-day-log-btn"
+            type="button"
             onClick={onCompleteDay}
             disabled={!allTasksDone || completingDay}
-            className={`px-5 py-3 rounded-lg text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 transition-all shadow-sm ${
+            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed ${
               allTasksDone
-                ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer ring-2 ring-emerald-400/40 animate-pulse'
-                : 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200'
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                : 'bg-[var(--surface-muted)] text-[var(--ink-subtle)] border border-[var(--line)]'
             }`}
           >
-            {completingDay ? (
-              <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-            ) : (
-              <>
-                <CheckCircle2 size={16} />
-                Submit & Complete Day {userState.currentDay}
-              </>
-            )}
+            <CheckCircle2 size={15} />
+            {completingDay ? 'Saving...' : `Complete Day ${userState.currentDay}`}
           </button>
         </div>
 
-        {/* Progress Bar */}
-        <div className="mt-5 space-y-1.5">
-          <div className="flex justify-between text-xs font-bold text-[var(--ink)]">
-            <span className="font-mono">{completedCount} of {totalTasks} Tasks Complete</span>
-            <span className="font-mono text-emerald-600">{progressPercent}%</span>
+        {/* Progress meter */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+            <span className="text-[var(--ink-muted)]">
+              {completedCount} / {totalTasks} completed
+            </span>
+            <span className="font-semibold text-[var(--ink)]">{progressPercent}%</span>
           </div>
-          <div className="w-full h-2.5 bg-gray-100 rounded-full overflow-hidden border border-gray-200/60">
-            <div 
-              className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+          <div className="w-full h-2 bg-[var(--surface-muted)] rounded-full overflow-hidden">
+            <div
+              className="h-full bg-emerald-600 dark:bg-emerald-500 rounded-full transition-all duration-200"
               style={{ width: `${progressPercent}%` }}
-            ></div>
+            />
           </div>
         </div>
       </div>
 
-      {/* Protocol Items List - Stable Order */}
-      <div className="space-y-3">
+      {/* Stable ordered task list */}
+      <div className="surface-card divide-y divide-[var(--line)] overflow-hidden">
         {PROTOCOL_TASKS.map((task) => {
           const isDone = !!tasks[task.key];
           return (
-            <div
+            <button
               key={task.key}
               id={`task-item-${task.key}`}
+              type="button"
+              aria-pressed={isDone}
               onClick={() => onToggleTask(task.key, !isDone)}
-              className={`p-4 rounded-xl border transition-all cursor-pointer flex items-start gap-4 select-none ${
+              className={`w-full text-left px-5 py-4 flex items-start gap-4 transition-colors cursor-pointer ${
                 isDone
-                  ? 'bg-emerald-50/40 border-emerald-300/80 shadow-2xs'
-                  : 'bg-white border-[var(--line)] hover:border-gray-400 shadow-2xs'
+                  ? 'bg-emerald-50/50 dark:bg-emerald-950/25 hover:bg-emerald-50/80 dark:hover:bg-emerald-950/35'
+                  : 'bg-[var(--surface)] hover:bg-[var(--surface-muted)]/60'
               }`}
             >
-              {/* Checkbox */}
-              <div 
-                className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-colors border ${
-                  isDone 
-                    ? 'bg-emerald-600 border-emerald-600 text-white shadow-2xs' 
-                    : 'bg-white border-gray-300 hover:border-gray-500'
+              <span
+                aria-hidden="true"
+                className={`w-5 h-5 mt-0.5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                  isDone
+                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                    : 'bg-[var(--surface)] border-[var(--ink-subtle)]/50'
                 }`}
               >
-                {isDone && <Check size={16} strokeWidth={3} />}
-              </div>
+                {isDone && <Check size={13} strokeWidth={3} />}
+              </span>
 
-              {/* Icon & Details */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-0.5">
-                  <span className="p-1 rounded bg-gray-100 shrink-0">
-                    {task.icon}
-                  </span>
-                  <span className={`text-sm font-bold tracking-tight ${isDone ? 'text-emerald-950 line-through' : 'text-[var(--ink)]'}`}>
+              <div className="flex-1 min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span
+                    className={`text-sm font-semibold ${
+                      isDone ? 'text-emerald-900 dark:text-emerald-200 line-through' : 'text-[var(--ink)]'
+                    }`}
+                  >
                     {task.title}
                   </span>
-                  <span className="text-[10px] font-mono uppercase px-1.5 py-0.2 rounded bg-gray-100 text-gray-600">
-                    {task.category}
-                  </span>
+                  <span className="text-[11px] text-[var(--ink-subtle)]">· {task.category}</span>
                 </div>
-                <p className={`text-xs leading-relaxed ${isDone ? 'text-emerald-800/80' : 'text-[var(--ink-muted)]'}`}>
-                  {task.description}
+                <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
+                  {task.description(targetWaterLabel)}
                 </p>
               </div>
 
-              {/* Status Badge */}
-              <div className="shrink-0 self-center">
-                <span className={`text-[11px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                  isDone 
-                    ? 'bg-emerald-100 text-emerald-800' 
-                    : 'bg-gray-100 text-gray-500'
-                }`}>
-                  {isDone ? 'Conquered' : 'Pending'}
-                </span>
-              </div>
-            </div>
+              <span
+                className={`text-[11px] font-medium shrink-0 self-center ${
+                  isDone ? 'text-emerald-700 dark:text-emerald-400' : 'text-[var(--ink-subtle)]'
+                }`}
+              >
+                {isDone ? 'Done' : 'Pending'}
+              </span>
+            </button>
           );
         })}
       </div>

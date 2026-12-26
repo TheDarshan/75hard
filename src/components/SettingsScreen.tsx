@@ -1,23 +1,38 @@
-import React, { useState } from 'react';
-import { 
-  Bell, 
-  Send, 
-  RotateCcw, 
-  User, 
-  LogOut, 
-  ShieldCheck, 
-  Activity, 
-  Save, 
-  CheckCircle2,
-  AlertTriangle
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Bell,
+  Send,
+  RotateCcw,
+  Save,
+  Download,
+  Trash2,
+  Sun,
+  Moon,
+  AlertTriangle,
+  FileText,
+  Shield
 } from 'lucide-react';
-import { UserState, UserProfile } from '../types';
+import { UnitSystem, UserProfile, UserState } from '../types';
+import { LegalDocumentType } from './LegalModal';
+import {
+  cmToFeetInches,
+  detectBrowserTimezone,
+  feetInchesToCm,
+  flOzToLiters,
+  getTimezoneOptions,
+  kgToLbs,
+  lbsToKg,
+  litersToFlOz
+} from '../utils/unitsAndTime';
 
 interface SettingsScreenProps {
   userState: UserState;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
   onUpdateProfile: (newProfile: UserProfile) => Promise<void>;
   onRestartChallenge: (reason: string) => Promise<void>;
-  onSignOut: () => void;
+  onOpenDeleteAccount: () => void;
+  onOpenLegal: (docType: LegalDocumentType) => void;
   notificationSettings: {
     enabled: boolean;
     reminderSentDate: string | null;
@@ -30,63 +45,172 @@ interface SettingsScreenProps {
 
 export default function SettingsScreen({
   userState,
+  theme,
+  onToggleTheme,
   onUpdateProfile,
   onRestartChallenge,
-  onSignOut,
+  onOpenDeleteAccount,
+  onOpenLegal,
   notificationSettings,
   setNotificationSettings,
   onSendTestNotification,
   setToast
 }: SettingsScreenProps) {
-  const profile = userState.profile || {
-    age: 25,
-    height: 175,
-    weight: 75,
-    bodyFat: 18,
-    targetWaterLiters: 4.0
-  };
+  const profile = userState.profile;
+  const activeUnit: UnitSystem = profile.unitSystem || 'metric';
 
-  const [age, setAge] = useState(profile.age);
-  const [height, setHeight] = useState(profile.height);
-  const [weight, setWeight] = useState(profile.weight);
-  const [bodyFat, setBodyFat] = useState(profile.bodyFat);
-  const [targetWater, setTargetWater] = useState(profile.targetWaterLiters || 4.0);
+  const [unitSystem, setUnitSystem] = useState<UnitSystem>(activeUnit);
+  const [timezone, setTimezone] = useState<string>(profile.timezone || detectBrowserTimezone());
+  const timezoneOptions = useMemo(() => getTimezoneOptions(timezone), [timezone]);
+
+  const [age, setAge] = useState<number>(profile.age);
+  const [heightCm, setHeightCm] = useState<number>(profile.height);
+  const [heightFeet, setHeightFeet] = useState<number>(() => cmToFeetInches(profile.height).feet);
+  const [heightInches, setHeightInches] = useState<number>(() => cmToFeetInches(profile.height).inches);
+  const [weightInput, setWeightInput] = useState<number>(() =>
+    activeUnit === 'imperial' ? kgToLbs(profile.weight) : profile.weight
+  );
+  const [bodyFat, setBodyFat] = useState<number>(profile.bodyFat);
+  const [targetWaterInput, setTargetWaterInput] = useState<number>(() =>
+    activeUnit === 'imperial' ? litersToFlOz(profile.targetWaterLiters || 4.0) : profile.targetWaterLiters || 4.0
+  );
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Restart modal/confirm
+  // Sync form state if profile updates externally (e.g., after weigh-in on Progress screen)
+  useEffect(() => {
+    const unit: UnitSystem = profile.unitSystem || 'metric';
+    setUnitSystem(unit);
+    setTimezone(profile.timezone || detectBrowserTimezone());
+    setAge(profile.age);
+    setHeightCm(profile.height);
+    const fi = cmToFeetInches(profile.height);
+    setHeightFeet(fi.feet);
+    setHeightInches(fi.inches);
+    setWeightInput(unit === 'imperial' ? kgToLbs(profile.weight) : profile.weight);
+    setBodyFat(profile.bodyFat);
+    setTargetWaterInput(
+      unit === 'imperial' ? litersToFlOz(profile.targetWaterLiters || 4.0) : profile.targetWaterLiters || 4.0
+    );
+  }, [
+    profile.age,
+    profile.height,
+    profile.weight,
+    profile.bodyFat,
+    profile.targetWaterLiters,
+    profile.unitSystem,
+    profile.timezone
+  ]);
+
   const [showRestartConfirm, setShowRestartConfirm] = useState(false);
-  const [restartReason, setRestartReason] = useState('Missed evening outdoor workout');
+  const [restartReason, setRestartReason] = useState('Missed daily workout');
   const [restarting, setRestarting] = useState(false);
+
+  const handleUnitSwitch = (next: UnitSystem) => {
+    if (next === unitSystem) return;
+    if (next === 'imperial') {
+      const fi = cmToFeetInches(heightCm);
+      setHeightFeet(fi.feet);
+      setHeightInches(fi.inches);
+      setWeightInput(kgToLbs(weightInput));
+      setTargetWaterInput(litersToFlOz(targetWaterInput));
+    } else {
+      setHeightCm(Math.round(feetInchesToCm(heightFeet, heightInches) * 10) / 10);
+      setWeightInput(lbsToKg(weightInput));
+      setTargetWaterInput(flOzToLiters(targetWaterInput));
+    }
+    setUnitSystem(next);
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    const canonicalHeight =
+      unitSystem === 'imperial' ? feetInchesToCm(heightFeet, heightInches) : Number(heightCm);
+    const canonicalWeight = unitSystem === 'imperial' ? lbsToKg(Number(weightInput)) : Number(weightInput);
+    const canonicalWater =
+      unitSystem === 'imperial' ? flOzToLiters(Number(targetWaterInput)) : Number(targetWaterInput);
+
+    if (age < 13 || age > 120) {
+      setToast({ message: 'Age must be between 13 and 120.', type: 'error' });
+      return;
+    }
+    if (canonicalHeight < 80 || canonicalHeight > 260) {
+      setToast({ message: 'Please enter a valid height.', type: 'error' });
+      return;
+    }
+    if (canonicalWeight < 25 || canonicalWeight > 350) {
+      setToast({ message: 'Please enter a valid weight.', type: 'error' });
+      return;
+    }
+    if (canonicalWater < 1.5 || canonicalWater > 8) {
+      setToast({ message: 'Daily water target must be realistic (1.5–8.0 L / 50–270 fl oz).', type: 'error' });
+      return;
+    }
+
     setSavingProfile(true);
     try {
       const updated: UserProfile = {
         ...profile,
-        age: Number(age),
-        height: Number(height),
-        weight: Number(weight),
+        age: Math.round(Number(age)),
+        height: Math.round(canonicalHeight * 10) / 10,
+        weight: Math.round(canonicalWeight * 10) / 10,
+        startingWeight: profile.startingWeight ?? profile.weight,
         bodyFat: Number(bodyFat),
-        targetWaterLiters: Number(targetWater) || 4.0
+        targetWaterLiters: Math.round(canonicalWater * 100) / 100,
+        unitSystem,
+        timezone
       };
       await onUpdateProfile(updated);
-      setToast({ message: 'Profile & biometrics updated successfully!', type: 'success' });
     } catch (err: any) {
-      setToast({ message: err.message || 'Failed to update profile.', type: 'error' });
+      setToast({ message: err?.message || 'Failed to update settings.', type: 'error' });
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleExportData = () => {
+    try {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        account: {
+          name: userState.name,
+          email: userState.email
+        },
+        profile: userState.profile,
+        progress: {
+          startDate: userState.startDate,
+          currentDay: userState.currentDay,
+          streak: userState.streak,
+          restarts: userState.restarts,
+          status: userState.status
+        },
+        tasks: userState.tasks,
+        inputs: userState.inputs,
+        weightHistory: userState.weightHistory,
+        dailyLogs: userState.dailyLogs,
+        restartHistory: userState.history
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `75-hard-export-${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setToast({ message: 'Your data export has been downloaded.', type: 'success' });
+    } catch {
+      setToast({ message: 'Failed to export data.', type: 'error' });
     }
   };
 
   const handleConfirmRestart = async () => {
     setRestarting(true);
     try {
-      await onRestartChallenge(restartReason);
+      await onRestartChallenge(restartReason.trim() || 'Protocol reset');
       setShowRestartConfirm(false);
-      setToast({ message: 'Challenge reset to Day 1. Regain your discipline.', type: 'error' });
     } catch (err: any) {
-      setToast({ message: err.message || 'Failed to restart.', type: 'error' });
+      setToast({ message: err?.message || 'Failed to reset challenge.', type: 'error' });
     } finally {
       setRestarting(false);
     }
@@ -95,271 +219,354 @@ export default function SettingsScreen({
   const permissionState = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
 
   return (
-    <div className="space-y-8 max-w-4xl mx-auto">
-      {/* Biometrics & Profile Configuration */}
-      <div className="bg-white rounded-xl border border-[var(--line)] p-6 shadow-2xs">
-        <div className="flex items-center gap-3 mb-6 pb-4 border-b border-gray-100">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-            <Activity size={22} />
-          </div>
-          <div>
-            <h3 className="text-base font-black uppercase tracking-tight text-[var(--ink)]">
-              Account Biometrics Profile
-            </h3>
-            <p className="text-xs text-[var(--ink-muted)]">
-              Update your age, height, current weight, and estimated body fat percentage.
-            </p>
-          </div>
+    <div className="space-y-6 max-w-3xl mx-auto">
+      {/* Appearance */}
+      <div className="surface-card p-6 flex items-center justify-between gap-4">
+        <div>
+          <h3 className="text-sm font-bold text-[var(--ink)]">Appearance</h3>
+          <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+            Currently using {theme === 'dark' ? 'Dark' : 'Light'} mode (saved in this browser).
+          </p>
+        </div>
+        <button id="settings-theme-toggle" type="button" onClick={onToggleTheme} className="btn-secondary">
+          {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          Switch to {theme === 'dark' ? 'Light' : 'Dark'}
+        </button>
+      </div>
+
+      {/* Units, Timezone & Biometrics */}
+      <div className="surface-card p-6 space-y-5">
+        <div className="pb-4 border-b border-[var(--line)]">
+          <h3 className="text-base font-bold text-[var(--ink)]">Profile, units &amp; timezone</h3>
+          <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+            Stored in metric internally so switching between Metric and Imperial never alters historical accuracy.
+          </p>
         </div>
 
         <form onSubmit={handleSaveProfile} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[var(--ink)]">Measurement system</label>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--surface-muted)]">
+                <button
+                  type="button"
+                  onClick={() => handleUnitSwitch('metric')}
+                  className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    unitSystem === 'metric'
+                      ? 'bg-[var(--surface)] text-[var(--ink)] shadow-2xs'
+                      : 'text-[var(--ink-muted)]'
+                  }`}
+                >
+                  Metric (kg / cm / L)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleUnitSwitch('imperial')}
+                  className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    unitSystem === 'imperial'
+                      ? 'bg-[var(--surface)] text-[var(--ink)] shadow-2xs'
+                      : 'text-[var(--ink-muted)]'
+                  }`}
+                >
+                  Imperial (lbs / ft / oz)
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="settings-timezone-select" className="block text-xs font-semibold text-[var(--ink)]">
+                Local timezone
+              </label>
+              <select
+                id="settings-timezone-select"
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                className="field-input"
+              >
+                {timezoneOptions.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz.replace(/_/g, ' ')}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)] mb-1">
-                Age (Years)
+            <div className="space-y-1">
+              <label htmlFor="settings-age-input" className="block text-xs font-semibold text-[var(--ink)]">
+                Age
               </label>
               <input
                 id="settings-age-input"
                 type="number"
-                min={12}
+                min={13}
                 max={120}
                 required
                 value={age}
-                onChange={(e) => setAge(parseInt(e.target.value) || 0)}
-                className="w-full px-3 py-2 text-sm border border-[var(--line)] rounded-lg font-mono font-bold"
+                onChange={(e) => setAge(parseInt(e.target.value, 10) || 0)}
+                className="field-input font-mono tabular-nums"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)] mb-1">
-                Height (cm)
-              </label>
-              <input
-                id="settings-height-input"
-                type="number"
-                min={80}
-                max={260}
-                required
-                value={height}
-                onChange={(e) => setHeight(parseFloat(e.target.value) || 0)}
-                className="w-full px-3 py-2 text-sm border border-[var(--line)] rounded-lg font-mono font-bold"
-              />
-              <span className="text-[10px] text-gray-400 mt-0.5 block">
-                {(Number(height) / 30.48).toFixed(1)} ft
-              </span>
-            </div>
+            {unitSystem === 'metric' ? (
+              <div className="space-y-1">
+                <label htmlFor="settings-height-input" className="block text-xs font-semibold text-[var(--ink)]">
+                  Height (cm)
+                </label>
+                <input
+                  id="settings-height-input"
+                  type="number"
+                  min={80}
+                  max={260}
+                  required
+                  value={heightCm}
+                  onChange={(e) => setHeightCm(parseFloat(e.target.value) || 0)}
+                  className="field-input font-mono tabular-nums"
+                />
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[var(--ink)]">Height (ft / in)</label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="number"
+                    min={2}
+                    max={8}
+                    aria-label="Height feet"
+                    value={heightFeet}
+                    onChange={(e) => setHeightFeet(parseInt(e.target.value, 10) || 0)}
+                    className="field-input font-mono tabular-nums px-2"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    max={11}
+                    aria-label="Height inches"
+                    value={heightInches}
+                    onChange={(e) => setHeightInches(parseInt(e.target.value, 10) || 0)}
+                    className="field-input font-mono tabular-nums px-2"
+                  />
+                </div>
+              </div>
+            )}
 
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)] mb-1">
-                Current Weight (kg)
+            <div className="space-y-1">
+              <label htmlFor="settings-weight-input" className="block text-xs font-semibold text-[var(--ink)]">
+                Weight ({unitSystem === 'imperial' ? 'lbs' : 'kg'})
               </label>
               <input
                 id="settings-weight-input"
                 type="number"
                 step="0.1"
-                min={30}
-                max={350}
                 required
-                value={weight}
-                onChange={(e) => setWeight(parseFloat(e.target.value) || 0)}
-                className="w-full px-3 py-2 text-sm border border-[var(--line)] rounded-lg font-mono font-bold"
+                value={weightInput}
+                onChange={(e) => setWeightInput(parseFloat(e.target.value) || 0)}
+                className="field-input font-mono tabular-nums"
               />
-              <span className="text-[10px] text-gray-400 mt-0.5 block">
-                {(Number(weight) * 2.20462).toFixed(1)} lbs
-              </span>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)] mb-1">
-                Est. Body Fat (%)
+            <div className="space-y-1">
+              <label htmlFor="settings-bodyfat-input" className="block text-xs font-semibold text-[var(--ink)]">
+                Body fat (%)
               </label>
               <input
                 id="settings-bodyfat-input"
                 type="number"
                 step="0.5"
                 min={3}
-                max={60}
+                max={65}
                 required
                 value={bodyFat}
                 onChange={(e) => setBodyFat(parseFloat(e.target.value) || 0)}
-                className="w-full px-3 py-2 text-sm border border-[var(--line)] rounded-lg font-mono font-bold"
+                className="field-input font-mono tabular-nums"
               />
-              <span className="text-[10px] text-gray-400 mt-0.5 block">
-                {bodyFat <= 12 ? 'Athletic' : bodyFat <= 18 ? 'Lean/Fit' : 'Average'}
-              </span>
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)] mb-1">
-              Daily Water Target (Liters)
-            </label>
-            <div className="flex items-center gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
+            <div className="space-y-1 w-full sm:w-48">
+              <label htmlFor="settings-water-input" className="block text-xs font-semibold text-[var(--ink)]">
+                Daily water target ({unitSystem === 'imperial' ? 'fl oz' : 'L'})
+              </label>
               <input
                 id="settings-water-input"
                 type="number"
-                step="0.1"
-                min={2}
-                max={8}
-                value={targetWater}
-                onChange={(e) => setTargetWater(parseFloat(e.target.value) || 4.0)}
-                className="w-28 px-3 py-2 text-sm border border-[var(--line)] rounded-lg font-mono font-bold"
+                step={unitSystem === 'imperial' ? '1' : '0.1'}
+                required
+                value={targetWaterInput}
+                onChange={(e) => setTargetWaterInput(parseFloat(e.target.value) || 0)}
+                className="field-input font-mono tabular-nums"
               />
-              <span className="text-xs text-[var(--ink-muted)]">
-                Standard 75 Hard requirement is 1 gallon (~3.8L - 4.0L)
-              </span>
             </div>
-          </div>
 
-          <div className="pt-2">
-            <button
-              id="save-profile-btn"
-              type="submit"
-              disabled={savingProfile}
-              className="px-5 py-2.5 bg-[var(--ink)] text-white text-xs font-bold uppercase tracking-widest rounded-lg hover:bg-gray-800 transition-colors flex items-center gap-2 shadow-2xs disabled:opacity-50"
-            >
-              {savingProfile ? (
-                <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-              ) : (
-                <>
-                  <Save size={14} />
-                  Save Biometrics Profile
-                </>
-              )}
+            <button id="settings-save-profile-btn" type="submit" disabled={savingProfile} className="btn-primary py-2.5">
+              <Save size={14} />
+              {savingProfile ? 'Saving...' : 'Save changes'}
             </button>
           </div>
         </form>
       </div>
 
-      {/* Notifications Management */}
-      <div className="bg-white rounded-xl border border-[var(--line)] p-6 shadow-2xs">
-        <div className="flex items-center gap-3 mb-6 pb-4 border-b border-gray-100">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-            <Bell size={22} />
-          </div>
-          <div>
-            <h3 className="text-base font-black uppercase tracking-tight text-[var(--ink)]">
-              Daily Discipline Notifications
-            </h3>
-            <p className="text-xs text-[var(--ink-muted)]">
-              Evening reminders and deadline alerts to prevent inadvertent failures.
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-200/60">
+      {/* Reminders */}
+      <div className="surface-card p-6 space-y-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Bell size={18} className="text-[var(--ink-muted)] mt-0.5 shrink-0" />
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink)] block">
-                Discipline Reminders
-              </span>
-              <span className="text-xs text-[var(--ink-muted)]">
-                Sends a reminder warning at 8:45 PM and deadline notice at 9:00 PM.
-              </span>
+              <h3 className="text-sm font-bold text-[var(--ink)]">Evening reminders</h3>
+              <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+                Alerts at 8:45 PM and 9:00 PM in your selected timezone ({timezone.replace(/_/g, ' ')}) when tasks remain.
+              </p>
+              <p className="text-[11px] text-[var(--ink-subtle)] mt-1">
+                Browser permission: <span className="font-mono">{permissionState}</span>
+              </p>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                id="notifications-toggle"
-                type="checkbox"
-                checked={notificationSettings.enabled}
-                onChange={async (e) => {
-                  const checked = e.target.checked;
-                  if (checked && typeof Notification !== 'undefined' && Notification.permission === 'default') {
-                    try {
-                      await Notification.requestPermission();
-                    } catch (err) {
-                      console.warn('Permission request error:', err);
-                    }
-                  }
-                  setNotificationSettings((s: any) => ({ ...s, enabled: checked }));
-                }}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--ink)]"></div>
-            </label>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-gray-50 rounded-xl border border-gray-200/60">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink)] block">
-                Notification Test & Permission
-              </span>
-              <span className="text-xs text-[var(--ink-muted)]">
-                Browser Permission: <strong className="uppercase font-mono">{permissionState}</strong> (with automatic in-app fallback).
-              </span>
-            </div>
-            <button
-              id="send-test-notification-btn"
-              type="button"
-              onClick={async () => {
-                if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <input
+              id="notifications-toggle"
+              type="checkbox"
+              checked={notificationSettings.enabled}
+              onChange={async (e) => {
+                const checked = e.target.checked;
+                if (checked && typeof Notification !== 'undefined' && Notification.permission === 'default') {
                   try {
                     await Notification.requestPermission();
-                  } catch (err) {
-                    console.warn('Permission request error:', err);
+                  } catch {
+                    // ignore blocked prompt
                   }
                 }
-                onSendTestNotification();
+                setNotificationSettings((s: any) => ({ ...s, enabled: checked }));
               }}
-              className="px-4 py-2 bg-white border border-[var(--line)] text-xs font-bold uppercase rounded-lg hover:bg-gray-100 transition-colors flex items-center gap-1.5 shrink-0 shadow-2xs"
-            >
-              <Send size={14} /> Send Test Notification
-            </button>
-          </div>
+              className="sr-only peer"
+            />
+            <div className="w-10 h-6 bg-[var(--surface-muted)] border border-[var(--line)] rounded-full peer peer-checked:bg-[var(--ink)] after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white dark:after:bg-slate-200 peer-checked:after:bg-[var(--surface)] after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:after:translate-x-4" />
+          </label>
+        </div>
+
+        <div className="pt-2 border-t border-[var(--line)] flex justify-end">
+          <button
+            id="send-test-notification-btn"
+            type="button"
+            onClick={async () => {
+              if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+                try {
+                  await Notification.requestPermission();
+                } catch {
+                  // ignore
+                }
+              }
+              onSendTestNotification();
+            }}
+            className="btn-secondary"
+          >
+            <Send size={13} />
+            Send test reminder
+          </button>
         </div>
       </div>
 
-      {/* Honest Restart Section */}
-      <div className="bg-white rounded-xl border border-red-200 p-6 shadow-2xs">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
-            <RotateCcw size={22} />
-          </div>
-          <div>
-            <h3 className="text-base font-black uppercase tracking-tight text-red-950">
-              Reset Challenge to Day 1
-            </h3>
-            <p className="text-xs text-red-700/80">
-              In accordance with Andy Frisella's 75 Hard code: If you broke any rule, honesty demands resetting to Day 1.
-            </p>
-          </div>
+      {/* Privacy & Data Ownership */}
+      <div className="surface-card p-6 space-y-4">
+        <div>
+          <h3 className="text-sm font-bold text-[var(--ink)]">Privacy &amp; data</h3>
+          <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+            Download a portable copy of your records or review our policies.
+          </p>
         </div>
 
-        {!showRestartConfirm ? (
+        <div className="flex flex-wrap gap-2.5">
+          <button id="export-data-btn" type="button" onClick={handleExportData} className="btn-secondary">
+            <Download size={14} />
+            Export JSON data
+          </button>
+          <button type="button" onClick={() => onOpenLegal('privacy')} className="btn-secondary">
+            <Shield size={14} />
+            Privacy Policy
+          </button>
+          <button type="button" onClick={() => onOpenLegal('terms')} className="btn-secondary">
+            <FileText size={14} />
+            Terms of Service
+          </button>
+        </div>
+      </div>
+
+      {/* Honest restart & delete account */}
+      <div className="surface-card p-6 border-red-200 dark:border-red-900/60 space-y-5">
+        <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
+          <AlertTriangle size={18} />
+          <h3 className="text-sm font-bold">Account actions</h3>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-[var(--line)]">
+          <div>
+            <p className="text-sm font-semibold text-[var(--ink)]">Restart at Day 1</p>
+            <p className="text-xs text-[var(--ink-muted)]">
+              Missed a rule? Reset your day counter and streak honestly while keeping your restart log.
+            </p>
+          </div>
           <button
-            id="open-restart-modal-btn"
+            id="restart-challenge-btn"
             type="button"
             onClick={() => setShowRestartConfirm(true)}
-            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wider rounded-lg transition-colors flex items-center gap-2 shadow-2xs"
+            className="btn-secondary text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/70 hover:bg-red-50 dark:hover:bg-red-950/40"
           >
             <RotateCcw size={14} />
-            Declare Failure & Restart to Day 1
+            Restart Day 1
           </button>
-        ) : (
-          <div className="p-4 bg-red-50 border border-red-200 rounded-xl space-y-3">
-            <div className="flex items-center gap-2 text-xs font-bold text-red-900">
-              <AlertTriangle size={16} />
-              Are you certain? Your current Day {userState.currentDay} progress will be archived and reset.
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-red-900 mb-1">
-                Reason for Restart
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-[var(--ink)]">Delete account permanently</p>
+            <p className="text-xs text-[var(--ink-muted)]">
+              Erases your Firestore document and Firebase Authentication account. Cannot be undone.
+            </p>
+          </div>
+          <button
+            id="open-delete-account-btn"
+            type="button"
+            onClick={onOpenDeleteAccount}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Trash2 size={14} />
+            Delete account
+          </button>
+        </div>
+      </div>
+
+      {/* Restart confirmation modal */}
+      {showRestartConfirm && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !restarting && setShowRestartConfirm(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm challenge restart"
+        >
+          <div className="surface-card max-w-md w-full p-6 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-bold text-[var(--ink)]">Reset challenge to Day 1?</h3>
+            <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
+              Your current Day {userState.currentDay} streak ({userState.streak}) will reset to 0 and this restart will be
+              recorded in your history.
+            </p>
+            <div className="space-y-1">
+              <label htmlFor="restart-reason-input" className="block text-xs font-semibold text-[var(--ink)]">
+                Reason (optional)
               </label>
               <input
                 id="restart-reason-input"
                 type="text"
+                maxLength={200}
                 value={restartReason}
                 onChange={(e) => setRestartReason(e.target.value)}
-                placeholder="e.g. Missed outdoor workout, cheat meal, forgot picture"
-                className="w-full px-3 py-2 text-xs border border-red-300 rounded-lg bg-white"
+                className="field-input"
               />
             </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setShowRestartConfirm(false)}
-                className="px-3 py-1.5 border border-gray-300 rounded-lg text-xs font-bold bg-white"
-              >
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" disabled={restarting} onClick={() => setShowRestartConfirm(false)} className="btn-secondary">
                 Cancel
               </button>
               <button
@@ -367,36 +574,14 @@ export default function SettingsScreen({
                 type="button"
                 disabled={restarting}
                 onClick={handleConfirmRestart}
-                className="px-4 py-1.5 bg-red-600 text-white text-xs font-bold uppercase rounded-lg hover:bg-red-700 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
-                {restarting ? 'Resetting...' : 'Yes, Reset to Day 1'}
+                {restarting ? 'Resetting...' : 'Confirm reset'}
               </button>
             </div>
           </div>
-        )}
-      </div>
-
-      {/* Account & Privacy Footer */}
-      <div className="bg-white rounded-xl border border-[var(--line)] p-6 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold text-[var(--ink)]">
-            <ShieldCheck size={16} className="text-emerald-600" />
-            Authenticated as: <span className="font-mono text-gray-600">{userState.email || userState.name}</span>
-          </div>
-          <p className="text-[11px] text-gray-400 mt-0.5">
-            Your data is shielded by Firebase Firestore ABAC Zero-Trust security rules.
-          </p>
         </div>
-
-        <button
-          id="settings-signout-btn"
-          type="button"
-          onClick={onSignOut}
-          className="px-4 py-2 border border-gray-300 text-xs font-bold text-gray-700 rounded-lg hover:bg-gray-100 flex items-center gap-1.5 shadow-2xs"
-        >
-          <LogOut size={14} /> Sign Out of Account
-        </button>
-      </div>
+      )}
     </div>
   );
 }

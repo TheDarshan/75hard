@@ -2,46 +2,41 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "User physical and baseline metric profile established upon account creation",
+      "description": "User physical baseline, unit preference, and local timezone established at signup or onboarding",
       "type": "object",
       "properties": {
-        "age": { "type": "number", "description": "Age in years" },
-        "height": { "type": "number", "description": "Height in cm" },
-        "weight": { "type": "number", "description": "Current weight in kg" },
-        "bodyFat": { "type": "number", "description": "Estimated body fat percentage" },
-        "gender": { "type": "string", "description": "Gender identity or category" },
-        "targetWaterLiters": { "type": "number", "description": "Daily water intake target in liters (default 4.0)" }
-      }
+        "age": { "type": "number", "description": "Age in years (13-120)" },
+        "height": { "type": "number", "description": "Height in canonical cm (80-260)" },
+        "weight": { "type": "number", "description": "Current weight in canonical kg (25-350)" },
+        "startingWeight": { "type": "number", "description": "Immutable Day 1 baseline weight in canonical kg" },
+        "bodyFat": { "type": "number", "description": "Estimated body fat percentage (2-70)" },
+        "gender": { "type": "string", "maxLength": 32, "description": "Self-selected sex or gender category" },
+        "targetWaterLiters": { "type": "number", "description": "Daily water target in canonical liters (1.5-8.0)" },
+        "unitSystem": { "type": "string", "enum": ["metric", "imperial"], "description": "Display measurement system" },
+        "timezone": { "type": "string", "maxLength": 64, "description": "IANA timezone identifier" },
+        "createdAt": { "type": "string", "maxLength": 64, "description": "ISO timestamp when profile was created" }
+      },
+      "required": ["age", "height", "weight", "bodyFat"]
     },
     "UserState": {
       "title": "UserState",
-      "description": "Private 75 Hard discipline and progress tracking state for a single authenticated user",
+      "description": "Private 75 Hard discipline and progress tracking state for a single verified authenticated user",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "maxLength": 128 },
-        "name": { "type": "string", "maxLength": 128 },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
         "email": { "type": "string", "maxLength": 128 },
         "profile": { "$ref": "UserProfile" },
-        "startDate": { "type": "string", "format": "date-time" },
+        "startDate": { "type": "string", "maxLength": 64 },
         "currentDay": { "type": "number" },
         "streak": { "type": "number" },
         "restarts": { "type": "number" },
         "status": { "type": "string", "enum": ["active", "failed", "completed"] },
-        "lastUpdated": { "type": "string", "format": "date-time" },
-        "lastProcessedDate": { "type": "string" },
+        "lastUpdated": { "type": "string", "maxLength": 64 },
+        "lastProcessedDate": { "type": "string", "maxLength": 32 },
         "tasks": { "type": "object" },
         "inputs": { "type": "object" },
-        "weightHistory": { 
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "day": { "type": "number" },
-              "weight": { "type": "number" },
-              "date": { "type": "string" }
-            }
-          }
-        },
+        "weightHistory": { "type": "array" },
         "history": { "type": "array" },
         "dailyLogs": { "type": "array" }
       },
@@ -51,7 +46,7 @@
   "firestore": {
     "/users/{userId}": {
       "schema": "UserState",
-      "description": "Private discipline and profile data for an authenticated individual user"
+      "description": "Private discipline, biometrics, and daily progress document strictly owned by a verified user"
     }
   }
 }
