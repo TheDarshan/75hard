@@ -25,6 +25,7 @@ import DeleteAccountModal from './components/DeleteAccountModal';
 import ErrorBoundary from './components/ErrorBoundary';
 import { Clock, Flame, Calendar, AlertTriangle, RotateCcw } from 'lucide-react';
 import { detectBrowserTimezone, getLocalDateTime, sanitizeText } from './utils/unitsAndTime';
+import { Analytics } from '@vercel/analytics/react';
 
 const DEFAULT_TASKS: UserTasks = {
   diet: false,
@@ -864,6 +865,7 @@ export default function App() {
           </div>
         </footer>
       </div>
+      <Analytics />
     </ErrorBoundary>
   );
 }
