@@ -1,29 +1,58 @@
 import { initializeApp, getApp, getApps } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
-import appletConfig from '../firebase-applet-config.json';
 
-function getFirebaseConfig() {
-  const env = typeof import.meta !== 'undefined' ? (import.meta as any).env : undefined;
-  if (env?.VITE_FIREBASE_API_KEY) {
-    return {
-      apiKey: env.VITE_FIREBASE_API_KEY,
-      authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || appletConfig.authDomain,
-      projectId: env.VITE_FIREBASE_PROJECT_ID || appletConfig.projectId,
-      storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || appletConfig.storageBucket,
-      messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || appletConfig.messagingSenderId,
-      appId: env.VITE_FIREBASE_APP_ID || appletConfig.appId,
-      firestoreDatabaseId: env.VITE_FIREBASE_DATABASE_ID || appletConfig.firestoreDatabaseId
-    };
+interface FirebaseRuntimeConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket: string;
+  messagingSenderId: string;
+  appId: string;
+  firestoreDatabaseId: string;
+}
+
+type LocalConfigModule = { default?: Partial<FirebaseRuntimeConfig> } & Partial<FirebaseRuntimeConfig>;
+
+function loadLocalAppletConfig(): Partial<FirebaseRuntimeConfig> {
+  const modules = import.meta.glob<LocalConfigModule>('../firebase-applet-config.json', {
+    eager: true
+  });
+  const mod = Object.values(modules)[0];
+  if (!mod) return {};
+  return mod.default ?? mod;
+}
+
+function getFirebaseConfig(): FirebaseRuntimeConfig {
+  const env = import.meta.env;
+  const local = env.VITE_FIREBASE_API_KEY ? {} : loadLocalAppletConfig();
+
+  const config: FirebaseRuntimeConfig = {
+    apiKey: env.VITE_FIREBASE_API_KEY || local.apiKey || '',
+    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || local.authDomain || '',
+    projectId: env.VITE_FIREBASE_PROJECT_ID || local.projectId || '',
+    storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || local.storageBucket || '',
+    messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || local.messagingSenderId || '',
+    appId: env.VITE_FIREBASE_APP_ID || local.appId || '',
+    firestoreDatabaseId: env.VITE_FIREBASE_DATABASE_ID || local.firestoreDatabaseId || ''
+  };
+
+  if (!config.apiKey || !config.projectId || !config.authDomain || !config.appId) {
+    throw new Error(
+      'Missing Firebase configuration. Set VITE_FIREBASE_* environment variables in your .env.local file or hosting platform.'
+    );
   }
-  return appletConfig;
+
+  return config;
 }
 
 const config = getFirebaseConfig();
 export const app = getApps().length === 0 ? initializeApp(config) : getApp();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
-export const db = getFirestore(app, config.firestoreDatabaseId);
+export const db = config.firestoreDatabaseId
+  ? getFirestore(app, config.firestoreDatabaseId)
+  : getFirestore(app);
 
 export function getDb() {
   return db;
